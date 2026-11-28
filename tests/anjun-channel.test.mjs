@@ -9,16 +9,16 @@ import {monthlySummary} from '../lib/monthly-summary.ts';
 const html=includeAnjun(await readFile('modules/sla/source.html','utf8'));
 const code=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(m=>m[1]).sort((a,b)=>b.length-a.length)[0];
 const tree=ts.createSourceFile('sla.js',code,ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);
-const names=['mergePllugo','sourceForDay','operationalSourceForDay','aggregate','driversForCarrier','historyForUnit','baseSourceMatches','bmSourceLabel','carrierClass'];
+const names=['mergePllugo','jtRouteSummary','jtRouteSourceForDay','sourceForDay','operationalSourceForDay','aggregate','driversForCarrier','historyForUnit','baseSourceMatches','bmSourceLabel','carrierClass'];
 const scope={round1:n=>Math.round(n*10)/10,normalizeDriverName:s=>s.toLowerCase(),displayDriverName:s=>s,extractOccurrenceMap:()=>({}),state:{carrier:'anjun',unit:'all'},DASH_DATA:{history:[]}};
 vm.createContext(scope);vm.runInContext(tree.statements.filter(n=>ts.isFunctionDeclaration(n)&&names.includes(n.name?.text)).map(n=>n.getText(tree)).join('\n'),scope);
 const source=(total,delivered)=>({total,entregues:delivered,pendentes:total-delivered,problematicos:0,sla:100*delivered/total,drivers:[{name:'Mesmo nome',total,delivered,pendentes:total-delivered,problems:0}]});
-test('J&T counts available operational drivers until closed SLA arrives, without adding both sources',()=>{
+test('J&T usa a mesma rota nas duas visões e não adiciona relatório de prazo ao monitoramento',()=>{
  const jt=source(100,40),closed=source(90,85),today={date:'2026-11-13',jt};
  assert.equal(scope.driversForCarrier('jt_real',[today]).length,1);
  assert.equal(scope.driversForCarrier('pllugo',[today])[0].total,100);
  const complete={...today,jt_real:closed};
- assert.equal(scope.driversForCarrier('jt_real',[complete])[0].total,90);
+ assert.equal(scope.driversForCarrier('jt_real',[complete])[0].total,100);
  assert.equal(scope.driversForCarrier('jt_real',[complete],{operationalJt:true})[0].total,100);
  const other={date:'2026-11-12',jt:source(20,10)};
  assert.equal(scope.driversForCarrier('jt_real',[today,other]).length,1);

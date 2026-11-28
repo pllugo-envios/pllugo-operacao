@@ -7,7 +7,7 @@ export function includeAnjun(html){
  change('function mergePllugo(jt, imile) {','function mergePllugo(jt, imile, anjun) {');
  change('for (const src of [jt, imile])','for (const src of [jt, imile, anjun])');
  change('mergePllugo(day.jt_real || day.jt, day.imile)','mergePllugo(day.jt_real || day.jt, day.imile, day.anjun)');
- change('mergePllugo(day.jt, day.imile)','mergePllugo(day.jt, day.imile, day.anjun)');
+ change('mergePllugo(jtRouteSourceForDay(day), day.imile)','mergePllugo(jtRouteSourceForDay(day), day.imile, day.anjun)');
  change('jt: null, imile: null, jt_real: null','jt: null, imile: null, jt_real: null, anjun: null');
  change("['jt', 'imile', 'jt_real']","['jt', 'imile', 'jt_real', 'anjun']");
  change('day.jt || day.imile || day.jt_real','day.jt || day.imile || day.jt_real || day.anjun');
