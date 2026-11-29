@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const VERSION='20261112-validation-import';
+const VERSION='20261128-anjun-code';
 const API='https://pllugo-robo-production.up.railway.app/api/mobile-jms';
 let closeCurrent=()=>{};
 window.PllugoMobileLogin={version:VERSION,close:()=>closeCurrent(),open};
@@ -18,11 +18,17 @@ function installStyle(){
  `;document.head.appendChild(style);
 }
 async function open({client,flow,isAllowed=()=>true,onClose=()=>{},getRunStatus=async()=>null,transport=null}) {
- await closeCurrent();installStyle();
+ await closeCurrent();installStyle();const anjun=flow==='anjun-entrada-rbp';
  const modal=document.createElement('div');modal.className='pmj';modal.dataset.state='connecting';
  modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');modal.setAttribute('aria-label','Validação J&T pelo celular');
  modal.innerHTML=`<div class="pmj-head"><div><div class="eyebrow">Validação de acesso · J&T</div><h2 class="pmj-unit"></h2></div><button class="close" type="button" aria-label="Fechar validação">×</button></div><div class="connection"><span class="dot"></span><span class="pmj-status" role="status">Conectando à sua sessão…</span></div><div class="toolbar"><button class="mode active" type="button">Arrastar desafio</button><button class="focus" type="button">Tela inteira</button><div class="zoom-wrap"><button class="less" type="button" aria-label="Diminuir imagem">−</button><input class="zoom" aria-label="Zoom" type="range" min="1" max="3" step="0.25" value="1"><button class="more" type="button" aria-label="Ampliar imagem">+</button></div></div><div class="viewport"><canvas class="screen" role="img" aria-label="Sessão remota para validação manual" data-ready="false"></canvas></div><p class="hint">Arraste o desafio na imagem. Para reposicionar a tela ampliada, toque em “Arrastar desafio” e mude para “Mover tela”.</p><section class="outcome" aria-live="polite"><div class="outcome-icon" aria-hidden="true">✓</div><h3>Validação encerrada</h3><p class="outcome-message"></p><button class="back" type="button">Voltar ao painel</button></section><div class="pmj-footer"><button class="retry" type="button">Reconectar à mesma sessão</button><details><summary>O sistema pediu código por e-mail?</summary><form><input class="code" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="Código recebido" aria-label="Código do e-mail"><button class="send" type="submit">Inserir</button></form><small>Toque primeiro no campo de código da imagem. Insira o código aqui e confirme na própria sessão.</small></details></div>`;
- modal.querySelector('.pmj-unit').textContent=flow==='jms-sla-motorista-rbp'?'Ribeirão Pires':'Mauá';
+ modal.querySelector('.pmj-unit').textContent=anjun||flow==='jms-sla-motorista-rbp'?'Ribeirão Pires':'Mauá';
+ if(anjun){
+  modal.setAttribute('aria-label','Validação Anjun');modal.querySelector('.eyebrow').textContent='Validação de acesso · Anjun';
+  modal.querySelector('details').open=true;modal.querySelector('summary').textContent='Digite o código que aparece na imagem';
+  const code=modal.querySelector('.code');code.inputMode='text';code.placeholder='Código da imagem';code.setAttribute('aria-label','Código de verificação Anjun');code.autocapitalize='off';code.spellcheck=false;
+  modal.querySelector('.send').textContent='Enviar código';modal.querySelector('small').textContent='Digite as letras e números da imagem e envie. Depois clique em Fazer login na tela acima. Se houver outro desafio, resolva-o na própria imagem.';
+ }
  document.body.append(modal);const previousOverflow=document.body.style.overflow;document.body.style.overflow='hidden';
  const img=modal.querySelector('.screen');
  const status=modal.querySelector('.pmj-status'),zoom=modal.querySelector('.zoom');
@@ -39,7 +45,7 @@ async function open({client,flow,isAllowed=()=>true,onClose=()=>{},getRunStatus=
  function finish(){if(closed)return leaving;closed=true;epoch++;clearTimeout(frameTimer);clearInterval(inputTimer);events=[];leaving=leave();modal.remove();document.body.style.overflow=previousOverflow;window.removeEventListener('pagehide',finish);document.removeEventListener('visibilitychange',visibility);onClose();return leaving;}
  modal.querySelector('.back').onclick=finish;
  closeCurrent=finish;
- function completed(){const reused=receivedFrame?'':'O JMS confirmou o acesso automaticamente. Não foi necessário resolver CAPTCHA nesta verificação. ';stop(reused+'A solicitação foi concluída. Confira o horário da última importação no Motor de dados. A programação automática permanece ativa.',true,'Acesso validado');}
+ function completed(){const reused=receivedFrame?'':(anjun?'A Anjun':'O JMS')+' confirmou o acesso automaticamente. Não foi necessário resolver CAPTCHA nesta verificação. ';stop(reused+'A solicitação foi concluída. Confira o horário da última importação no Motor de dados. A programação automática permanece ativa.',true,'Acesso validado');}
  async function validationEnded(){let result=null;try{result=await getRunStatus()}catch{}if(closed)return;if(result==='completed'){completed();return}if(result==='error'||result==='needs_attention'){stop('A execução não concluiu. Volte ao painel para consultar o status e iniciar outra tentativa.');return}stop('A sessão de validação encerrou. Volte ao painel para acompanhar o resultado da execução.',true);}
 
  function stop(message,done=false,title='Validação encerrada'){stopped=true;epoch++;gesture=false;gesturePending=false;pointer=null;setStatus(done?'done':'error',done?title:message);if(done){modal.dataset.confirmed=String(title==='Acesso validado');modal.querySelector('.outcome-icon').textContent=title==='Acesso validado'?'✓':'i';modal.querySelector('.outcome h3').textContent=title;modal.querySelector('.outcome-message').textContent=message;}img.style.pointerEvents='none';clearTimeout(frameTimer);clearInterval(inputTimer);events=[];leaving=leave();}
@@ -75,11 +81,19 @@ async function open({client,flow,isAllowed=()=>true,onClose=()=>{},getRunStatus=
  document.addEventListener('visibilitychange',visibility);window.addEventListener('pagehide',finish);modal.querySelector('.close').onclick=finish;
  const mode=modal.querySelector('.mode'),modes=document.createElement('div'),move=document.createElement('button');modes.className='modes';mode.before(modes);modes.append(mode,move);mode.textContent='Arrastar';move.textContent='Mover';move.type='button';move.className='pan';
  function setPan(value){enqueue({type:'cancel'});pointer=null;gesture=false;gestureRect=null;pan=value;img.style.touchAction=pan?'auto':'none';mode.classList.toggle('active',!pan);move.classList.toggle('active',pan);mode.setAttribute('aria-pressed',String(!pan));move.setAttribute('aria-pressed',String(pan));modal.querySelector('.hint').textContent=pan?'Modo mover: posicione a imagem. Depois toque em Arrastar para resolver o desafio.':'Modo arrastar: segure a alça do desafio e mova o dedo. Para posicionar a imagem ampliada, toque em Mover.';}
- mode.onclick=()=>setPan(false);move.onclick=()=>setPan(true);setPan(false);
+ mode.onclick=()=>setPan(false);move.onclick=()=>setPan(true);setPan(false);if(anjun)modal.querySelector('.hint').textContent='Clique na imagem para controlar o portal. Digite o código no campo abaixo e envie; depois clique em Fazer login.';
  const resize=value=>{if(gesture)return;zoom.value=String(Math.max(1,Math.min(3,value)));img.style.width=(100*Number(zoom.value))+'%';};
  zoom.oninput=()=>resize(Number(zoom.value));modal.querySelector('.less').onclick=()=>resize(Number(zoom.value)-.25);modal.querySelector('.more').onclick=()=>resize(Number(zoom.value)+.25);
  modal.querySelector('.focus').onclick=e=>{if(gesture||stopped)return;full=!full;e.target.textContent=full?'Focar validação':'Tela inteira';resize(1);};
- modal.querySelector('form').onsubmit=e=>{e.preventDefault();const input=modal.querySelector('.code'),value=input.value.trim();input.value='';if(!/^\d{4,10}$/.test(value)){status.textContent='Informe o código numérico recebido por e-mail.';return;}enqueue({type:'code',value});};
+ modal.querySelector('form').onsubmit=async e=>{
+  e.preventDefault();const input=modal.querySelector('.code'),value=input.value.trim(),button=modal.querySelector('.send');
+  if(!(anjun?/^[A-Za-z0-9]{4,10}$/:/^\d{4,10}$/).test(value)){status.textContent=anjun?'Informe as letras e números do código da imagem.':'Informe o código numérico recebido por e-mail.';return;}
+  if(!id||closed||stopped||sending||gesture||events.length){status.textContent='Aguarde a conexão antes de enviar o código.';return;}
+  button.disabled=true;
+  try{await request('/'+id+'/input',{events:[{type:'code',value}]});input.value='';status.textContent='Código inserido. Confirme o login na imagem acima.';}
+  catch(error){status.textContent=error.message;}
+  finally{button.disabled=false;}
+ };
  async function frame(current){
   if(closed||stopped||current!==epoch)return;if(!isAllowed()){finish();return;}
   if(!document.hidden)try{

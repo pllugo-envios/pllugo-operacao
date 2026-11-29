@@ -6323,11 +6323,11 @@ function robotDailyLoginDue(flow) {
 }
 let robotLoginEpoch=0;
 const robotLoginPending=new Set(),robotLoginWindows=new Set();
-function robotMobileAvailable() {
-  return !!window.PllugoMobileLogin && typeof window.matchMedia==='function' && window.matchMedia('(pointer: coarse)').matches;
+function robotMobileAvailable(flowId) {
+  return !!window.PllugoMobileLogin && (flowId==='anjun-entrada-rbp' || (typeof window.matchMedia==='function' && window.matchMedia('(pointer: coarse)').matches));
 }
 async function openRobotMobile(flowId,startNew=false) {
-  if(!robotHasAccess || !robotJmsFlow(flowId) || robotLoginPending.has(flowId))return;
+  if(!robotHasAccess || !robotStartableFlow(flowId) || robotLoginPending.has(flowId))return;
   const epoch=robotLoginEpoch,started=Date.now();
   robotLoginPending.add(flowId);
   try {
@@ -6343,7 +6343,7 @@ async function openRobotMobile(flowId,startNew=false) {
   finally{robotLoginPending.delete(flowId);void refreshRobotPanel();}
 }
 async function requestRobotLogin(flowId) {
-  if(robotMobileAvailable() && robotJmsFlow(flowId))return openRobotMobile(flowId,true);
+  if(robotMobileAvailable(flowId) && robotStartableFlow(flowId))return openRobotMobile(flowId,true);
   if(!robotHasAccess || !robotStartableFlow(flowId) || robotLoginPending.has(flowId))return;
   const epoch=robotLoginEpoch;
   const popup=window.open('about:blank','_blank');
@@ -6386,7 +6386,7 @@ async function requestRobotLogin(flowId) {
 }
 $('#robot-panel-body')?.addEventListener('click',event=>{
   const mobile=event.target.closest('[data-robot-mobile]');
-  if(mobile && robotJmsFlow(mobile.dataset.robotMobile) && robotMobileAvailable()){event.preventDefault();void openRobotMobile(mobile.dataset.robotMobile);return;}
+  if(mobile && robotStartableFlow(mobile.dataset.robotMobile) && robotMobileAvailable(mobile.dataset.robotMobile)){event.preventDefault();void openRobotMobile(mobile.dataset.robotMobile);return;}
   const button=event.target.closest('[data-robot-login]');
   if(button){event.preventDefault();void requestRobotLogin(button.dataset.robotLogin);}
 });

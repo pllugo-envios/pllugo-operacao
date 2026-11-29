@@ -26,7 +26,7 @@ export default function SlaModule({view,onExpired,onNavigate}:{view:string,onExp
    try{
     if(m.payload?.mobileOpen){
       const flow=m.payload.mobileOpen.flow;
-      if(!['jms-sla-motorista','jms-sla-motorista-rbp'].includes(flow))throw Error('Unidade inválida.');
+      if(!['jms-sla-motorista','jms-sla-motorista-rbp','anjun-entrada-rbp'].includes(flow))throw Error('Unidade inválida.');
       const started=Date.now(),device=crypto.randomUUID();
       await loadCurrentMobileViewer();if(abort.signal.aborted)return;
       await (window as any).PllugoMobileLogin.open({flow,isAllowed:()=>!abort.signal.aborted,onClose:()=>{if(!abort.signal.aborted)target.postMessage({type:'pllugo-sla-mobile-closed',channel:channel.current},'*')},
