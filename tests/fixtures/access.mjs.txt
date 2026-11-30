@@ -252,4 +252,38 @@ console.log('PASS: geolocalização para colaborador, cache, limite global, ende
 console.log('PASS: criação simultânea para dois clientes, repetição sem duplicatas, tarefa única e rotina, conclusão sem caixa de confirmação com campos exigidos, painel de todas as unidades para admin, gestão restrita à unidade, operacional somente próprias tarefas e busca aproximada.');
 console.log('PASS: atribuição fixa via tarefa, substituição inclusiva, retorno automático, transferência definitiva, sobreposição bloqueada, acesso do substituto, histórico concluído imutável e agrupamento visual de clientes.');
 console.log('PASS: cadastro sem cargo e níveis preservados, Gestão exclui somente o que criou, paleta vermelho/amarelo/verde, orientações de fotos, 50 rotinas por unidade, 25 por cliente, geração sem duplicatas, segunda/sexta, acesso isolado por usuário/unidade, líder por unidade, bloqueio de promoção indevida, foto protegida, campos obrigatórios, vínculo de pedidos e status, conclusão imutável, proprietário protegido e revogação por reset.');
+// Owner self-service uses the authenticated account, not a user id from the form.
+const originalVerifier=globalThis.__pllugoTestEnv.verifyPassword;
+globalThis.__pllugoTestEnv.verifyPassword=async(email,password)=>email==='owner@example.test'&&password==='Owner-original-123!';
+try{
+ const incorrect=await auth.POST(req('/api/auth',{action:'password',currentPassword:'incorrect',password:'Owner-new-password-123!'}));
+ assert.equal(incorrect.status,400);assert.equal((await auth.GET(req('/api/auth'))).status,200);
+ const tooShort=await auth.POST(req('/api/auth',{action:'password',currentPassword:'Owner-original-123!',password:'short'}));assert.equal(tooShort.status,400);
+ const changed=await auth.POST(req('/api/auth',{action:'password',id:a.id,currentPassword:'Owner-original-123!',password:'Owner-new-password-123!',remember:true}));
+ await success(changed);assert.match(changed.headers.get('set-cookie'),/Max-Age=2592000/);
+ const newOwnerHeaders={cookie:changed.headers.get('set-cookie').split(';')[0]};
+ assert.equal((await auth.GET(req('/api/auth'))).status,401);
+ assert.equal((await success(await auth.GET(req('/api/auth',null,newOwnerHeaders)))).user.owner,true);
+ assert.equal((await auth.GET(req('/api/auth',null,ah))).status,200);
+ assert.equal((await auth.POST(req('/api/auth',{action:'login',email:'owner@example.test',password:'Owner-original-123!'},{}))).status,401);
+ assert.equal((await auth.POST(req('/api/auth',{action:'password',currentPassword:'wrong',password:'Owner-other-password-123!'},newOwnerHeaders))).status,400);
+ const afterChange=await login('owner@example.test','Owner-new-password-123!');
+ assert.equal((await success(await auth.GET(req('/api/auth',null,afterChange)))).user.accessLevel,'Administrador');
+ // An administrator-issued temporary reset must block data until the owner chooses a personal password.
+ const resetSalt=access.token();
+ await access.db().batch([
+   access.db().prepare("UPDATE users SET password_hash=?,salt=?,must_change='1' WHERE id=?").bind(await access.passwordHash('Owner-temporary-123!',resetSalt),resetSalt,'owner-renato'),
+   access.db().prepare('DELETE FROM sessions WHERE user_id=?').bind('owner-renato')
+ ]);
+ assert.equal((await auth.GET(req('/api/auth',null,newOwnerHeaders))).status,401);
+ const resetHeaders=await login('owner@example.test','Owner-temporary-123!');
+ assert.equal((await success(await auth.GET(req('/api/auth',null,resetHeaders)))).user.mustChange,true);
+ assert.equal((await data.GET(req('/api/data',null,resetHeaders))).status,428);
+ const personal=await change(resetHeaders,'Owner-personal-password-123!');
+ const finalUser=(await success(await auth.GET(req('/api/auth',null,personal)))).user;
+ assert.equal(finalUser.mustChange,false);assert.equal(finalUser.owner,true);assert.equal(finalUser.accessLevel,'Administrador');
+ assert.equal((await auth.POST(req('/api/auth',{action:'login',email:'owner@example.test',password:'Owner-temporary-123!'},{}))).status,401);
+ assert.equal((await auth.GET(req('/api/auth',null,ah))).status,200);
+ console.log('PASS: proprietário altera apenas a própria senha, exige a senha atual, preserva permissões, revoga sessões antigas e troca obrigatoriamente a senha provisória.');
+}finally{globalThis.__pllugoTestEnv.verifyPassword=originalVerifier;}
 }finally{sqlite.close();delete globalThis.__pllugoTestEnv;await rm(temp,{recursive:true,force:true})}
