@@ -18,6 +18,12 @@ test('sem importação não transforma validação de login em atualização dos
  assert.equal(scope.robotImportInfo({last_import_at:'invalid',last_report_date:'<script>'}).report,'');
  assert.equal(scope.robotImportInfo({last_report_date:'2026-11-06T00:00:00.000Z'}).report,'Dados de 06/11/2026');
 });
+test('importação manual informa data e hora e mantém fonte visível com automação pausada',()=>{
+ const flow={status:'completed',enabled:false,message:'Importação manual. Dados importados no dashboard.',last_import_at:'2026-11-30T13:45:00Z',last_report_date:'2026-11-30'};
+ const info=scope.robotImportInfo(flow);assert.match(info.manual,/Manual.*30\/11\/2026.*10:45/);assert.match(info.imported,/Última importação manual/);assert.equal(info.attempt,'Atualização automática pausada.');
+ assert.ok(source.includes('flow.enabled !== false || !!robotImportInfo(flow).manual'));
+ assert.equal(scope.robotImportInfo({...flow,status:'error'}).manual,'');assert.equal(scope.robotImportInfo({...flow,last_import_at:null}).manual,'');
+});
 test('importação manual abre o seletor só com perfil admin e acesso ao motor',()=>{
  const start=source.indexOf('function robotManualImport()'),end=source.indexOf("document.getElementById('robot-import-manual')",start);
  for(const isAdmin of [true,false])for(const robotHasAccess of [true,false]){

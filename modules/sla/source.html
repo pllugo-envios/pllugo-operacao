@@ -6318,10 +6318,12 @@ function robotImportInfo(flow) {
   const imported = stamp(flow.last_import_at);
   const day = String(flow.last_report_date || '').slice(0, 10);
   const date = /^\d{4}-\d{2}-\d{2}$/.test(day) ? day.split('-').reverse().join('/') : null;
+  const manual = flow.status === 'completed' && String(flow.message || '').startsWith('Importação manual.') && imported;
   return {
-    imported: imported ? 'Última importação: ' + imported : 'Nenhuma importação confirmada',
+    imported: imported ? (manual ? 'Última importação manual: ' : 'Última importação: ') + imported : 'Nenhuma importação confirmada',
     report: date ? 'Dados de ' + date : '',
-    attempt: stamp(flow.started_at) ? 'Última tentativa: ' + stamp(flow.started_at) : '',
+    attempt: manual && flow.enabled === false ? 'Atualização automática pausada.' : stamp(flow.started_at) ? 'Última tentativa: ' + stamp(flow.started_at) : '',
+    manual: manual ? 'Manual · ' + imported : '',
   };
 }
 
@@ -6335,7 +6337,7 @@ async function refreshRobotPanel() {
     const { data, error } = await sb.from('robot_flow_status').select('*').order('system').order('name');
     if (epoch !== robotAccessEpoch || !robotHasAccess) return;
     if (error) throw error;
-    const rows = (data || []).filter(flow => flow.enabled !== false);
+    const rows = (data || []).filter(flow => flow.enabled !== false || !!robotImportInfo(flow).manual);
     const waiting = f => f.status === 'running' && f.message === 'Aguardando verificação de login.';
     const stale = f => f.status === 'running' && Date.now() - Date.parse(f.started_at) > 1200000;
     const needsHuman = f => ['needs_attention', 'error'].includes(f.status) || waiting(f) || stale(f) || robotDailyLoginDue(f);
@@ -6345,16 +6347,16 @@ async function refreshRobotPanel() {
       return;
     }
     body.innerHTML = rows.map(f => {
+      const info = robotImportInfo(f);
       const dotColor = needsHuman(f) ? '#e5484d' : f.status === 'running' ? '#f5a623' : '#30a46c';
       const live = f.status === 'running' && !stale(f) ? robotLiveUrl(f.live_view_url) : null;
-      const label = f.message?.startsWith('Acesso validado;') && !robotDailyLoginDue(f) ? 'Acesso validado hoje' : stale(f) ? 'Execução interrompida; aguardando retomada automática' : needsHuman(f) ? (f.error?.startsWith('Execução interrompida') ? 'Tentativa interrompida; retomada automática' : 'Falha na última tentativa') : f.finished_at ? robotTimeAgo(f.finished_at) : f.status === 'running' ? 'Em execução' : 'Nunca rodou';
+      const label = info.manual || (f.message?.startsWith('Acesso validado;') && !robotDailyLoginDue(f) ? 'Acesso validado hoje' : stale(f) ? 'Execução interrompida; aguardando retomada automática' : needsHuman(f) ? (f.error?.startsWith('Execução interrompida') ? 'Tentativa interrompida; retomada automática' : 'Falha na última tentativa') : f.finished_at ? robotTimeAgo(f.finished_at) : f.status === 'running' ? 'Em execução' : 'Nunca rodou');
       const canStart = robotStartableFlow(f.id) && (robotDailyLoginDue(f) || stale(f) || f.status === 'error' || f.status === 'needs_attention');
       const rightSide = canStart
         ? `<button type="button" data-robot-login="${escapeHTML(f.id)}" ${robotLoginPending.has(f.id) ? 'disabled' : ''} style="border:0; background:none; font:inherit; font-size:12px; color:var(--pllugo-red); cursor:pointer; margin-left:8px;">${robotLoginPending.has(f.id) ? 'Preparando…' : f.status === 'error' ? 'Tentar atualização' : f.status === 'needs_attention' ? 'Resolver acesso' : 'Validar acesso de hoje'}</button>`
         : live && waiting(f)
         ? `<a data-robot-mobile="${escapeHTML(f.id)}" href="${escapeHTML(live)}" target="_blank" rel="noopener noreferrer" style="font-size:12px; color:var(--pllugo-red); white-space:nowrap; margin-left:8px;">${waiting(f) ? 'Resolver login' : 'Acompanhar sessão'}</a>`
         : `<span style="font-size:11px; color:var(--gray-500); margin-left:8px;">${escapeHTML(f.status === 'running' && !stale(f) && !waiting(f) ? 'Atualizando automaticamente' : label)}</span>`;
-      const info = robotImportInfo(f);
       return `<div style="display:flex;flex-direction:column;gap:8px;padding:14px 0;border-top:1px solid var(--gray-100);"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;width:100%"><div style="display:flex;align-items:center;gap:8px;min-width:0"><span style="width:7px;height:7px;border-radius:50%;background:${dotColor};flex-shrink:0"></span><span>${escapeHTML(f.name)}</span></div>${rightSide}</div><div class="robot-import-history" style="font-size:12px;line-height:1.6;color:var(--gray-500);padding-left:15px"><div style="color:var(--gray-700);font-weight:500">${escapeHTML(info.imported)}</div>${info.report ? `<div>${escapeHTML(info.report)}</div>` : ''}${info.attempt ? `<div>${escapeHTML(info.attempt)}</div>` : ''}</div></div>`;
     }).join('');
   } catch {
