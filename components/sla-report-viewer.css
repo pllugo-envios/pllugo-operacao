@@ -6,8 +6,11 @@
 .slareportviewer header strong{font-size:16px;color:#30343f}
 .slareportviewer header span{font-size:12px;color:#878d99}
 .slareportviewer header button{padding:10px;background:transparent;border:0;border-radius:10px;color:#656b77}
+.slareportviewer header>.slareporttools{display:flex;flex-direction:row;align-items:center;gap:5px}
 .slareportpreview{flex:1;min-height:0;overflow:auto;display:flex;align-items:center;justify-content:center;padding:18px;background:#e9ecf1}
 .slareportpreview img{display:block;max-width:100%;max-height:100%;object-fit:contain;box-shadow:0 6px 22px #3037481a;background:white}
+.slareportpreview.is-zoomed{display:block}
+.slareportpreview.is-zoomed img{width:1600px;max-width:none;max-height:none;object-fit:initial}
 .slareportviewer footer{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap;background:#ffffffed;padding:14px 20px;border-top:1px solid #e1e4eb}
 .slareportviewer footer>button{display:flex;align-items:center;justify-content:center;gap:8px;font-size:13px;padding:12px 15px;border-radius:11px}
 .slareportpages{display:flex;align-items:center;gap:10px;margin-right:auto}

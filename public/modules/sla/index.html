@@ -5931,7 +5931,7 @@ function searchedDrivers(drivers) {
 }
 
 function operationDriverReport() {
-  const filtered=filteredHistory(),drivers=driversForCurrentView(filtered),rows=sortDrivers(searchedDrivers(drivers));
+  const filtered=filteredHistory(),drivers=driversForCurrentView(filtered),rows=[...searchedDrivers(drivers)].sort((a,b)=>a.sla-b.sla||b.pendentes-a.pendentes||a.name.localeCompare(b.name,'pt-BR'));
   if(!rows.length)throw Error('Nenhum motorista encontrado para os filtros selecionados.');
   let end=saoPauloToday(),start=end;
   if(state.period==='custom'){start=state.customStart;end=state.customEnd;}
@@ -5946,9 +5946,9 @@ async function downloadOperationDriverReport() {
   try{
     const report=operationDriverReport();
     if(typeof window.pllugoExportDriverReport!=='function')throw Error('Reabra o módulo para carregar o download de relatórios.');
-    driverReportExporting=true;button.disabled=true;button.textContent='Gerando imagens…';
+    driverReportExporting=true;button.disabled=true;button.textContent='Gerando imagem…';
     await window.pllugoExportDriverReport(report);
-    showToast('Imagens prontas para baixar ou compartilhar.','Relatório de motoristas');
+    showToast('Imagem completa pronta para baixar ou compartilhar.','Relatório de motoristas');
   }catch(e){showToast(e.message||'Não foi possível gerar as imagens. Tente novamente.','Relatório de motoristas')}
   finally{driverReportExporting=false;button.disabled=false;button.textContent='Baixar imagem';}
 }

@@ -25,13 +25,16 @@ test('relatório valida unidade e totais, calcula SLA ponderado e projeta soment
  const multi=parseSlaDriverReport({...input,unit:'all',carrier:'pllugo',drivers:[{...row,carrier:'Pllugo',carriers:['J&T','iMile']}]},{units:['maua','rbp']});assert.ok(multi.unitLabel.includes('Mauá'));assert.ok(!multi.unitLabel.includes('Todas'));assert.equal(multi.drivers[0].client,'J&T / iMile');
 });
 
-test('imagens paginadas incluem todos os motoristas com tamanho legível e sem modificar os dados',()=>{
+test('imagem única inclui todos os motoristas, ajusta a fonte e mantém SLA crescente sem alterar os dados',()=>{
  const drivers=Array.from({length:151},(_,i)=>({...row,name:'Motorista '+String(i+1).padStart(3,'0')+' - João Antônio da Conceição de Freitas'}));
  const inputReport={...input,drivers,summary:{routeTotal:15100,routeDelivered:12533,routePending:2567,activeDrivers:151,received:16000}},before=structuredClone(inputReport);
  const report=parseSlaDriverReport(inputReport,scope),layout=layoutDriverReportImages(report,(value,size)=>value.length*size*.5);
- assert.ok(layout.pages.length>1);assert.equal(layout.pages.reduce((s,p)=>s+p.rows.length,0),151);assert.ok(layout.pages.every(p=>p.rows.length<=25&&p.height<=2200));
+ assert.equal(layout.pages.length,1);assert.equal(layout.pages[0].rows.length,151);assert.ok(layout.pages[0].height<=10000);assert.ok(layout.bodySize<26);
  const indices=layout.pages.flatMap(p=>p.rows.map(r=>r.index));assert.deepEqual(indices,Array.from({length:151},(_,i)=>i));assert.deepEqual(inputReport,before);
  const searched=layoutDriverReportImages({...report,search:'Motorista com nome composto para testar o filtro'},(value,size)=>value.length*size*.5);assert.ok(searched.header>layout.header);
+ const mixed=parseSlaDriverReport({...input,drivers:[{...row,name:'Alto',delivered:99,pendentes:1},{...row,name:'Baixo',delivered:10,pendentes:90},{...row,name:'Médio',delivered:50,pendentes:50}],summary:{routeTotal:300,routeDelivered:159,routePending:141,activeDrivers:3,received:null}},scope);
+ const ordered=layoutDriverReportImages(mixed,(value,size)=>value.length*size*.5);assert.deepEqual(ordered.pages[0].rows.map(r=>r.driver.name),['Baixo','Médio','Alto']);
+
 });
 
 const html=includeAnjun(await readFile('modules/sla/source.html','utf8')),code=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(m=>m[1]).sort((a,b)=>b.length-a.length)[0],tree=ts.createSourceFile('sla.js',code,ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);
@@ -39,7 +42,7 @@ const names=['isInternalDriver','mergePllugo','jtRouteSummary','jtRouteSourceFor
 const fixture={round1:n=>Math.round(n*10)/10,normalizeDriverName:s=>s.toLowerCase(),displayDriverName:s=>s,extractOccurrenceMap:()=>({}),TARGET_SLA:95,saoPauloToday:()=> '2026-12-01',state:{unit:'rbp',carrier:'jt_real',mode:'operacao',period:'yesterday',sort:{col:'name',dir:'asc'}}};
 vm.createContext(fixture);vm.runInContext(tree.statements.filter(n=>ts.isFunctionDeclaration(n)&&names.includes(n.name?.text)).map(n=>n.getText(tree)).join('\n'),fixture);
 
-test('download segue busca, ordenação, período e exclui contas internas sem limitar aos 100 da tela',()=>{
+test('download segue busca e período, ordena SLA crescente e exclui contas internas sem limitar aos 100 da tela',()=>{
  const drivers=Array.from({length:151},(_,i)=>({...row,name:'Motorista '+String(151-i).padStart(3,'0')}));drivers.push({...row,name:'Rafael Romão Silva'},{...row,name:'Vanda Almeida'});
  fixture.filteredHistory=()=>[{date:'2026-11-30',jt:{drivers}}];let search='';fixture.$=()=>({value:search});
  let report=fixture.operationDriverReport();assert.equal(report.start,'2026-11-30');assert.equal(report.end,'2026-11-30');assert.equal(report.drivers.length,151);assert.equal(report.drivers[0].name,'Motorista 001');assert.equal(report.summary.routeTotal,15300);assert.ok(report.drivers.every(d=>!fixture.isInternalDriver(d.name)));
