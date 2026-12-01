@@ -31,6 +31,11 @@
  const schema=name=>({from:table=>new Query(name,table),rpc:(rpc,args={})=>request({schema:name,rpc,args})});
  window.pllugoSlaClient={...schema('public'),schema,auth:{getSession:async()=>{await ready;return {data:{session:{user:identity}}}},getUser:async()=>{await ready;return {data:{user:identity}}},onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),signOut:async()=>({error:null}),signInWithPassword:async()=>({error:{message:'Entre pelo app Pllugo.'}})}};
  window.pllugoSlaReady=ready;
+ window.pllugoExportDriverReport=async report=>{
+  const result=await request({driverReport:report});
+  if(result.error)throw Error(result.error.message||'Não foi possível gerar as imagens.');
+  return result.data;
+ };
  window.pllugoMobileTransport=async(path,body)=>{
   const result=await request({mobileControl:{path,body}});
   if(result.error||!result.mobileResponse)throw Error(result.error?.message||'Controle indisponível.');

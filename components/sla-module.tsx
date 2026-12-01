@@ -3,8 +3,11 @@ import {asset,api,mobileControlApi} from '../lib/client-api';
 import {forwardMobileControl} from '../lib/mobile-control';
 import {loadCurrentMobileViewer} from '../lib/mobile-viewer-loader';
 import {slaLabel,isSlaView} from '../lib/app-modules';
+import SlaReportViewer from './sla-report-viewer';
+import type {ReportImage} from '../lib/sla-driver-report-image';
 export default function SlaModule({view,onExpired,onNavigate}:{view:string,onExpired:()=>void,onNavigate:(view:string)=>void}){
  const bootDeadline=useRef<ReturnType<typeof setTimeout>|null>(null),frame=useRef<HTMLIFrameElement>(null),current=useRef(view),expired=useRef(onExpired),navigate=useRef(onNavigate),channel=useRef(crypto.randomUUID());
+ const [reportImages,setReportImages]=useState<ReportImage[]|null>(null);
  const [identity,setIdentity]=useState<any>(null),[html,setHtml]=useState(''),[ready,setReady]=useState(false),[error,setError]=useState(''),[revision,setRevision]=useState(0);
  current.current=view;expired.current=onExpired;navigate.current=onNavigate;
  useEffect(()=>{
@@ -16,7 +19,7 @@ export default function SlaModule({view,onExpired,onNavigate}:{view:string,onExp
  },[revision]);
  useEffect(()=>{if(ready){setError('');if(bootDeadline.current)clearTimeout(bootDeadline.current)}},[ready]);
  useEffect(()=>{
-  if(!identity)return;const abort=new AbortController();let active=0;
+  if(!identity)return;const abort=new AbortController();let active=0,exporting=false;
   const receive=async(event:MessageEvent)=>{
    const m=event.data;if(event.source!==frame.current?.contentWindow||event.origin!=='null'||m?.channel!==channel.current)return;
    const target=frame.current!.contentWindow!;
@@ -24,6 +27,19 @@ export default function SlaModule({view,onExpired,onNavigate}:{view:string,onExp
    if(m.type==='pllugo-sla-ready'){target.postMessage({type:'pllugo-sla-init',channel:channel.current,user:identity.user,scope:identity.scope,view:current.current},'*');setReady(true);return}
    if(m.type!=='pllugo-sla-request'||!Number.isSafeInteger(m.id)||active>=8)return;active++;
    try{
+    if(m.payload?.driverReport){
+      if(exporting){target.postMessage({type:'pllugo-sla-result',channel:channel.current,id:m.id,result:{data:null,error:{message:'Um relatório já está sendo gerado.'}}},'*');return}
+      exporting=true;
+      try{
+       const {createSlaDriverReportImages}=await import('../lib/sla-driver-report-image');
+       const images=await createSlaDriverReportImages(m.payload.driverReport,{scope:identity.scope,signal:abort.signal});
+       if(abort.signal.aborted)return;setReportImages(images);
+       const data={images:images.length,rows:images.reduce((n,image)=>n+image.rows,0)};
+       if(!abort.signal.aborted)target.postMessage({type:'pllugo-sla-result',channel:channel.current,id:m.id,result:{data,error:null}},'*');
+      }catch(e:any){if(!abort.signal.aborted)target.postMessage({type:'pllugo-sla-result',channel:channel.current,id:m.id,result:{data:null,error:{message:e.message||'Não foi possível gerar as imagens. Tente novamente.'}}},'*')}
+      finally{exporting=false}
+      return;
+    }
     if(m.payload?.mobileOpen){
       const flow=m.payload.mobileOpen.flow;
       if(!['jms-sla-motorista','jms-sla-motorista-rbp','anjun-entrada-rbp'].includes(flow))throw Error('Unidade inválida.');
@@ -52,5 +68,5 @@ export default function SlaModule({view,onExpired,onNavigate}:{view:string,onExp
   addEventListener('message',receive);return()=>{(window as any).PllugoMobileLogin?.close();abort.abort();removeEventListener('message',receive)};
  },[identity]);
  useEffect(()=>{if(ready)frame.current?.contentWindow?.postMessage({type:'pllugo-sla-navigate',channel:channel.current,view},'*')},[view,ready]);
- return <section className="slamodule"><div className="slamodulehead"><div><span className="eyebrow">OPERAÇÃO SLA</span><h1>{slaLabel(view)}</h1></div></div>{error?<div role="alert" className="error">{error}<button onClick={()=>setRevision(n=>n+1)}>Tentar novamente</button></div>:<>{!ready&&<p role="status">Carregando Operação SLA…</p>}{identity&&html&&<iframe ref={frame} key={revision} title="Operação SLA" srcDoc={html} sandbox="allow-scripts allow-forms allow-downloads allow-popups allow-popups-to-escape-sandbox" allow="clipboard-write" referrerPolicy="strict-origin"/>}</>}</section>
+ return <section className="slamodule"><div className="slamodulehead"><div><span className="eyebrow">OPERAÇÃO SLA</span><h1>{slaLabel(view)}</h1></div></div>{error?<div role="alert" className="error">{error}<button onClick={()=>setRevision(n=>n+1)}>Tentar novamente</button></div>:<>{!ready&&<p role="status">Carregando Operação SLA…</p>}{identity&&html&&<iframe ref={frame} key={revision} title="Operação SLA" srcDoc={html} sandbox="allow-scripts allow-forms allow-downloads allow-popups allow-popups-to-escape-sandbox" allow="clipboard-write" referrerPolicy="strict-origin"/>}</>}{reportImages&&<SlaReportViewer images={reportImages} onClose={()=>setReportImages(null)}/>}</section>
 }

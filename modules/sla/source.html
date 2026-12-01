@@ -302,6 +302,12 @@
   .operation-subtabs { display:flex; gap:6px; margin:0 0 12px; border-bottom:1px solid var(--gray-200); }
   .operation-subtab { font-family:inherit; font-size:12px; font-weight:700; color:var(--gray-500); background:transparent; border:0; border-bottom:2px solid transparent; padding:9px 14px; cursor:pointer; }
   .operation-subtab.active { color:var(--success); border-bottom-color:var(--success); }
+  #ranking-section .section-header { flex-wrap:wrap; gap:12px; }
+  .driver-report-button { display:inline-flex; align-items:center; justify-content:center; gap:8px; border:1px solid var(--pllugo-red-100); border-radius:10px; background:var(--pllugo-red-50); color:var(--pllugo-red); padding:11px 16px; font-family:inherit; font-size:13px; font-weight:600; cursor:pointer; }
+  .driver-report-button:hover { background:var(--pllugo-red-100); }
+  .driver-report-button:focus-visible { outline:2px solid var(--pllugo-red); outline-offset:3px; }
+  .driver-report-button:disabled { opacity:.55; cursor:wait; }
+  @media(max-width:600px) { .driver-report-button { width:100%; } }
   .operation-diagnosis { display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; }
   .diagnosis-card { border:1px solid var(--gray-200); border-radius:var(--radius-md); padding:13px; background:#fff; }
   .diagnosis-card strong { display:block; font-size:12px; color:var(--gray-900); }
@@ -1493,6 +1499,7 @@
           <div class="section-title">Ranking de Motoristas</div>
           <div class="section-sub">Busque por nome, clique no motorista para ver a analise no período e ordene pelas colunas</div>
         </div>
+        <button type="button" id="btn-driver-report" class="driver-report-button" aria-label="Baixar relatório de motoristas em imagem" title="Resumo de SLA e motoristas em JPG para WhatsApp">Baixar imagem</button>
       </div>
       <div class="driver-search">
         <input type="text" id="driver-search-input" placeholder="Buscar motorista por nome..." autocomplete="off">
@@ -5828,6 +5835,34 @@ function driversForCurrentView(filtered) {
   });
 }
 
+function searchedDrivers(drivers) {
+  const term = ($('#driver-search-input')?.value || '').toLowerCase().trim();
+  return term ? drivers.filter(d=>d.name.toLowerCase().includes(term)) : drivers;
+}
+
+function operationDriverReport() {
+  const filtered=filteredHistory(),drivers=driversForCurrentView(filtered),rows=sortDrivers(searchedDrivers(drivers));
+  if(!rows.length)throw Error('Nenhum motorista encontrado para os filtros selecionados.');
+  let end=saoPauloToday(),start=end;
+  if(state.period==='custom'){start=state.customStart;end=state.customEnd;}
+  else {const date=new Date(end+'T12:00:00Z');date.setUTCDate(date.getUTCDate()-(state.period==='yesterday'?1:Math.max(0,Number(state.period)-1)));start=date.toISOString().slice(0,10);if(state.period==='yesterday')end=start;}
+  return {unit:state.unit,carrier:state.carrier,start,end,search:($('#driver-search-input')?.value||'').trim(),summary:operationalMetrics(filtered,drivers),drivers:rows.map(d=>({name:d.name,carrier:d.carrier,carriers:d.carriers,total:d.total,delivered:d.delivered,pendentes:d.pendentes}))};
+}
+
+let driverReportExporting=false;
+async function downloadOperationDriverReport() {
+  if(driverReportExporting)return;
+  const button=$('#btn-driver-report');
+  try{
+    const report=operationDriverReport();
+    if(typeof window.pllugoExportDriverReport!=='function')throw Error('Reabra o módulo para carregar o download de relatórios.');
+    driverReportExporting=true;button.disabled=true;button.textContent='Gerando imagens…';
+    await window.pllugoExportDriverReport(report);
+    showToast('Imagens prontas para baixar ou compartilhar.','Relatório de motoristas');
+  }catch(e){showToast(e.message||'Não foi possível gerar as imagens. Tente novamente.','Relatório de motoristas')}
+  finally{driverReportExporting=false;button.disabled=false;button.textContent='Baixar imagem';}
+}
+
 function showDriverDetail() {
   const detail = $('#driver-detail');
   if (!state.selectedDriver || !detail) return;
@@ -5913,8 +5948,7 @@ function refresh() {
     }).catch(e => console.error('Falha ao atualizar Torre para a data selecionada:', e));
   }
   renderAllV2(agg, drivers, filtered);
-  const searchTerm = ($('#driver-search-input') ? $('#driver-search-input').value : '').toLowerCase().trim();
-  const visibleDrivers = searchTerm ? drivers.filter(d => d.name.toLowerCase().includes(searchTerm)) : drivers;
+  const visibleDrivers = searchedDrivers(drivers);
   renderRanking(visibleDrivers);
   renderIndividualList(visibleDrivers);
   if (state.selectedDriver) showDriverDetail();
@@ -5983,6 +6017,7 @@ $$('.mode-tab').forEach(t => t.addEventListener('click', () => {
 $$('.operation-subtab').forEach(t => t.addEventListener('click', () => {
   if (t.dataset.opView) selectOperationView(t.dataset.opView);
 }));
+$('#btn-driver-report').addEventListener('click', downloadOperationDriverReport);
 $$('.period-btn').forEach(b => b.addEventListener('click', () => selectPeriod(b.dataset.period)));
 $('#unit-filter').addEventListener('change', e => {
   state.unit=e.target.value;
