@@ -3478,8 +3478,11 @@ function operationalSourceForDay(day, carrier) {
 }
 
 function operationalMetrics(filtered, drivers) {
-  const routeTotal = drivers.reduce((s, d) => s + (Number(d.total) || 0), 0);
-  const routeDelivered = drivers.reduce((s, d) => s + (Number(d.delivered) || 0), 0);
+  // Internal movement accounts are hidden from people metrics, while the
+  // unit's parcel totals still reconcile with the imported reports.
+  const routeDrivers = driversForCarrier(state.carrier, filtered, { includeInternal: true });
+  const routeTotal = routeDrivers.reduce((s, d) => s + (Number(d.total) || 0), 0);
+  const routeDelivered = routeDrivers.reduce((s, d) => s + (Number(d.delivered) || 0), 0);
   const routePending = Math.max(0, routeTotal - routeDelivered);
   let received = 0, hasReceived = false;
   for (const day of filtered) {
@@ -3489,7 +3492,7 @@ function operationalMetrics(filtered, drivers) {
     hasReceived = true;
   }
   const activeDrivers = drivers.length;
-  const avgPerDriver = activeDrivers ? routeTotal / activeDrivers : 0;
+  const avgPerDriver = activeDrivers ? drivers.reduce((s,d) => s + (Number(d.total) || 0),0) / activeDrivers : 0;
   const lowDrivers = drivers.filter(d => d.total >= 5 && d.sla < TARGET_SLA).length;
   const nonExpedited = hasReceived ? Math.max(0, received - routeTotal) : null;
   const dispatchRate = hasReceived && received ? round1(100 * routeTotal / received) : null;
@@ -3565,6 +3568,13 @@ function displayDriverName(name) {
   return DRIVER_DISPLAY_NAMES[normalized] || String(name || '').trim();
 }
 
+function isInternalDriver(name) {
+  // Confirmed internal accounts, including the account suffix used by Anjun.
+  // Exact normalized aliases avoid excluding unrelated Rafael/Vanda drivers.
+  const key = String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+  return ['rafaelromao','rafaelromaodasilva','rafaelromaosilva','vandaalmeida','vandaalmeidad239'].includes(key);
+}
+
 function carrierClass(label) {
   if (label === 'J&T') return 'jt';
   if (label === 'Pllugo') return 'pllugo';
@@ -3620,6 +3630,7 @@ function driversForCarrier(carrier, filtered, opts = {}) {
     for (const s of sources) {
       for (const d of s.list) {
         if (d.unassigned || d.name === 'Sem entregador atribuído') continue;
+        if (!opts.includeInternal && isInternalDriver(d.name)) continue;
         const k = carrier === 'pllugo' ? normalizeDriverName(d.name) : `${s.carrier}|${d.name}`;
         if (!map[k]) {
           map[k] = {
@@ -4260,7 +4271,7 @@ async function refreshTowerSnapshotsCache(date = towerReferenceDate()){
 function towerDriverRowsForDay(day) {
   const map = new Map();
   const addDriver = (d, carrier, unit) => {
-    if (!d || !d.name || d.unassigned || d.name === 'Sem entregador atribuído') return;
+    if (!d || !d.name || d.unassigned || d.name === 'Sem entregador atribuído' || isInternalDriver(d.name)) return;
     const name = displayDriverName(d.name);
     const key = `${carrier || 'Pllugo'}|${normalizeDriverName(name)}`;
     if (!map.has(key)) map.set(key, { name, carrier: carrier || 'Pllugo', total: 0, delivered: 0, pendentes: 0, sla: 0, unit: unit || null, orders: [] });
@@ -4325,7 +4336,7 @@ function currentMinutesSP(){const n=saoPauloNow();return n.hour*60+n.minute+n.se
 function buildTowerAnalysis(){
   const refDate = towerReferenceDate();
   const snaps=towerSnapshots().filter(s=>s.date===refDate); if(!snaps.length)return[]; const cur=snaps[snaps.length-1], nowMin=currentMinutesSP(), remaining=Math.max(0,OPERATION_END_HOUR*60-nowMin)/60;
-  return cur.drivers.map(d=>{
+  return cur.drivers.filter(d=>!isInternalDriver(d.name)).map(d=>{
     const key=towerDriverKey(d); const hist=snaps.map(s=>({stamp:s.stamp,d:(s.drivers||[]).find(x=>towerDriverKey(x)===key)})).filter(x=>x.d);
     let rate=null,noProgress=null;
     if(hist.length>=2){ const first=hist[0], last=hist[hist.length-1], hours=Math.max((new Date(last.stamp)-new Date(first.stamp))/3600000,.05); rate=Math.max(0,(last.d.delivered-first.d.delivered)/hours); let lastProgress=last.stamp; for(let i=hist.length-1;i>0;i--){if(hist[i].d.delivered>hist[i-1].d.delivered){lastProgress=hist[i].stamp;break;} lastProgress=hist[i-1].stamp;} noProgress=Math.max(0,(new Date(last.stamp)-new Date(lastProgress))/60000); }
@@ -4784,7 +4795,8 @@ function bmSyncDriverFilter() {
   const s = BASE_CACHE.summary;
   if (!sel || !s) return;
   const cur = sel.value;
-  sel.innerHTML = '<option value="all">Todos os motoristas</option>' + s.drivers.map(d => '<option value="' + escapeHTML(d) + '">' + escapeHTML(d) + '</option>').join('');
+  sel.innerHTML = '<option value="all">Todos os motoristas</option>' + s.drivers.filter(d=>!isInternalDriver(d)).map(d => '<option value="' + escapeHTML(d) + '">' + escapeHTML(d) + '</option>').join('');
+  if (isInternalDriver(cur)) { BM.filters.driver = 'all'; sel.value = 'all'; }
   if (cur && [...sel.options].some(o => o.value === cur)) sel.value = cur;
 }
 
