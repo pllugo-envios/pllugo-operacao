@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFile} from 'node:fs/promises';
+import ts from 'typescript';
+const source=await readFile('modules/sla/source.html','utf8');
+const code=[...source.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(m=>m[1]).sort((a,b)=>b.length-a.length)[0];
+const tree=ts.createSourceFile('sla.js',code,ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);
+const names=['robotImportOverdue','robotImportInfo','refreshRobotPanel','robotTimeAgo'];
+const functions=tree.statements.filter(n=>ts.isFunctionDeclaration(n)&&names.includes(n.name?.text)).map(n=>n.getText(tree)).join('\n');
+const now=Date.parse('2026-12-02T14:00:00-03:00');
+function harness(rows=[]){
+ const body={innerHTML:''},badge={style:{},title:''};let queries=0;
+ class Clock extends Date {static now(){return now}}
+ const scope={Date:Clock,Intl,Number,NaN,robotHasAccess:true,robotPanelBusy:false,robotAccessEpoch:1,robotLoginPending:new Set(),robotDailyLoginDue:()=>false,robotStartableFlow:()=>false,robotLiveUrl:()=>null,escapeHTML:v=>String(v),$:s=>s==='#robot-panel-body'?body:badge,sb:{from(table){assert.equal(table,'robot_flow_status');queries++;return {select(){return this},order(column){return column==='name'?Promise.resolve({data:rows,error:null}):this}}}}};
+ vm.createContext(scope);vm.runInContext(functions,scope);return {scope,body,badge,queries:()=>queries};
+}
+test('alerta somente após uma hora desde a última importação confirmada',()=>{
+ const {scope}=harness();
+ for(const age of [0,3599999,3600000,3600001,7200000])assert.equal(scope.robotImportOverdue({last_import_at:new Date(now-age).toISOString()},now),age>3600000);
+ for(const timestamp of [null,undefined,'','invalid',new Date(now+60000).toISOString()])assert.equal(scope.robotImportOverdue({last_import_at:timestamp},now),false);
+});
+test('tentativa recente, login e atualização em andamento não escondem dados antigos',()=>{
+ const {scope}=harness();for(const status of ['completed','error','running','needs_attention'])assert.equal(scope.robotImportOverdue({status,last_import_at:new Date(now-7200000).toISOString(),started_at:new Date(now-60000).toISOString(),finished_at:new Date(now-30000).toISOString(),message:'Acesso validado;'}),true);
+});
+test('sinal amarelo identifica relatórios antigos, inclusive importação manual pausada, sem solicitar execução',async()=>{
+ const flow={name:'iMile — Mauá',id:'imile-ofd-maua',status:'completed',enabled:false,message:'Importação manual. Dados importados no dashboard.',last_import_at:new Date(now-3600001).toISOString(),last_report_date:'2026-12-02',finished_at:new Date(now-60000).toISOString()};
+ const h=harness([flow,{...flow,name:'Anjun — Ribeirão Pires',id:'anjun-entrada-rbp',enabled:true,last_import_at:new Date(now-300000).toISOString()}]);await h.scope.refreshRobotPanel();
+ assert.equal(h.badge.style.display,'');assert.equal(h.badge.style.backgroundColor,'#d98309');assert.equal(h.queries(),1);
+ assert.equal((h.body.innerHTML.match(/class="robot-import-warning"/g)||[]).length,1);assert.match(h.body.innerHTML,/Mais de 1h sem atualização/);assert.match(h.body.innerHTML,/Atualização automática pausada/);
+});
+test('erro continua vermelho; atualização bem-sucedida remove o aviso de tempo',async()=>{
+ const flow={name:'Anjun — Ribeirão Pires',id:'anjun-entrada-rbp',enabled:true,status:'error',last_import_at:new Date(now-7200000).toISOString()};
+ const h=harness([flow]);await h.scope.refreshRobotPanel();assert.equal(h.badge.style.backgroundColor,'#e5484d');assert.match(h.body.innerHTML,/robot-import-warning/);
+ flow.status='completed';flow.last_import_at=new Date(now).toISOString();await h.scope.refreshRobotPanel();assert.equal(h.badge.style.display,'none');assert.doesNotMatch(h.body.innerHTML,/robot-import-warning/);
+});

@@ -627,6 +627,8 @@
   .base-freshness { font-size:10px; font-weight:750; color:var(--gray-500); border:1px solid var(--gray-200); background:var(--gray-50); border-radius:999px; padding:5px 10px; }
   .base-freshness.live { color:#16A66D; border-color:#bfe8d5; background:#f2fbf7; }
   .base-freshness.stale { color:#D98309; border-color:#f2d8ac; background:#fffaf0; }
+  .robot-import-warning { display:inline-flex;align-items:center;gap:6px;max-width:100%;margin-top:4px;padding:3px 8px;border:1px solid #f2d8ac;border-radius:999px;background:#fffaf0;color:#8a5b13;font-size:11px;font-weight:600;line-height:1.5; }
+  .robot-import-warning svg { width:13px;height:13px;flex-shrink:0; }
   .base-ghost-btn { border:1px solid var(--gray-300); background:#fff; color:var(--gray-700); border-radius:9px; padding:7px 11px; font-size:11px; font-weight:750; cursor:pointer; font-family:inherit; transition:all var(--motion-base) var(--ease-standard); }
   .base-ghost-btn:hover { background:var(--gray-50); border-color:var(--gray-400); transform:translateY(-1px); }
   .base-ghost-btn.primary { border-color:var(--pllugo-red); background:var(--pllugo-red); color:#fff; }
@@ -6470,6 +6472,11 @@ function robotImportInfo(flow) {
   };
 }
 
+function robotImportOverdue(flow, now = Date.now()) {
+  const imported = flow.last_import_at ? Date.parse(flow.last_import_at) : NaN;
+  return Number.isFinite(imported) && Number.isFinite(now) && now - imported > 60 * 60 * 1000;
+}
+
 async function refreshRobotPanel() {
   if (!sb || !robotHasAccess || robotPanelBusy) return;
   const body = $('#robot-panel-body'), badge = $('#robot-badge');
@@ -6484,14 +6491,19 @@ async function refreshRobotPanel() {
     const waiting = f => f.status === 'running' && f.message === 'Aguardando verificação de login.';
     const stale = f => f.status === 'running' && Date.now() - Date.parse(f.started_at) > 1200000;
     const needsHuman = f => ['needs_attention', 'error'].includes(f.status) || waiting(f) || stale(f) || robotDailyLoginDue(f);
-    badge.style.display = rows.some(needsHuman) ? '' : 'none';
+    const hasFailure = rows.some(needsHuman), overdueCount = rows.filter(f => robotImportOverdue(f)).length;
+    badge.style.display = hasFailure || overdueCount ? '' : 'none';
+    badge.style.backgroundColor = hasFailure ? '#e5484d' : '#d98309';
+    badge.title = hasFailure ? 'Há uma atualização que precisa de atenção.' : overdueCount ? `${overdueCount} relatório(s) há mais de 1h sem atualização.` : '';
     if (!rows.length) {
       body.innerHTML = '<div style="padding:8px 0; color:var(--gray-500);">Nenhum relatório cadastrado ainda.</div>';
       return;
     }
     body.innerHTML = rows.map(f => {
       const info = robotImportInfo(f);
-      const dotColor = needsHuman(f) ? '#e5484d' : f.status === 'running' ? '#f5a623' : '#30a46c';
+      const overdue = robotImportOverdue(f);
+      const dotColor = needsHuman(f) ? '#e5484d' : overdue ? '#d98309' : f.status === 'running' ? '#f5a623' : '#30a46c';
+      const warning = overdue ? '<div><span class="robot-import-warning" role="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>Mais de 1h sem atualização</span></div>' : '';
       const live = f.status === 'running' && !stale(f) ? robotLiveUrl(f.live_view_url) : null;
       const label = info.manual || (f.message?.startsWith('Acesso validado;') && !robotDailyLoginDue(f) ? 'Acesso validado hoje' : stale(f) ? 'Execução interrompida; aguardando retomada automática' : needsHuman(f) ? (f.error?.startsWith('Execução interrompida') ? 'Tentativa interrompida; retomada automática' : 'Falha na última tentativa') : f.finished_at ? robotTimeAgo(f.finished_at) : f.status === 'running' ? 'Em execução' : 'Nunca rodou');
       const canStart = robotStartableFlow(f.id) && (robotDailyLoginDue(f) || stale(f) || f.status === 'error' || f.status === 'needs_attention');
@@ -6500,7 +6512,7 @@ async function refreshRobotPanel() {
         : live && waiting(f)
         ? `<a data-robot-mobile="${escapeHTML(f.id)}" href="${escapeHTML(live)}" target="_blank" rel="noopener noreferrer" style="font-size:12px; color:var(--pllugo-red); white-space:nowrap; margin-left:8px;">${waiting(f) ? 'Resolver login' : 'Acompanhar sessão'}</a>`
         : `<span style="font-size:11px; color:var(--gray-500); margin-left:8px;">${escapeHTML(f.status === 'running' && !stale(f) && !waiting(f) ? 'Atualizando automaticamente' : label)}</span>`;
-      return `<div style="display:flex;flex-direction:column;gap:8px;padding:14px 0;border-top:1px solid var(--gray-100);"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;width:100%"><div style="display:flex;align-items:center;gap:8px;min-width:0"><span style="width:7px;height:7px;border-radius:50%;background:${dotColor};flex-shrink:0"></span><span>${slaBrandText(f.name)}</span></div>${rightSide}</div><div class="robot-import-history" style="font-size:12px;line-height:1.6;color:var(--gray-500);padding-left:15px"><div style="color:var(--gray-700);font-weight:500">${escapeHTML(info.imported)}</div>${info.report ? `<div>${escapeHTML(info.report)}</div>` : ''}${info.attempt ? `<div>${escapeHTML(info.attempt)}</div>` : ''}</div></div>`;
+      return `<div style="display:flex;flex-direction:column;gap:8px;padding:14px 0;border-top:1px solid var(--gray-100);"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;width:100%"><div style="display:flex;align-items:center;gap:8px;min-width:0"><span style="width:7px;height:7px;border-radius:50%;background:${dotColor};flex-shrink:0"></span><span>${slaBrandText(f.name)}</span></div>${rightSide}</div><div class="robot-import-history" style="font-size:12px;line-height:1.6;color:var(--gray-500);padding-left:15px"><div style="color:var(--gray-700);font-weight:500">${escapeHTML(info.imported)}</div>${info.report ? `<div>${escapeHTML(info.report)}</div>` : ''}${warning}${info.attempt ? `<div>${escapeHTML(info.attempt)}</div>` : ''}</div></div>`;
     }).join('');
   } catch {
     if (epoch === robotAccessEpoch && robotHasAccess) {
