@@ -34,3 +34,13 @@ test('erro continua vermelho; atualização bem-sucedida remove o aviso de tempo
  const h=harness([flow]);await h.scope.refreshRobotPanel();assert.equal(h.badge.style.backgroundColor,'#e5484d');assert.match(h.body.innerHTML,/robot-import-warning/);
  flow.status='completed';flow.last_import_at=new Date(now).toISOString();await h.scope.refreshRobotPanel();assert.equal(h.badge.style.display,'none');assert.doesNotMatch(h.body.innerHTML,/robot-import-warning/);
 });
+
+test('Anjun manual mantém o horário real da importação e remove ações e falhas de login antigas',async()=>{
+ for(const status of ['needs_attention','error','running']){
+  const flow={id:'anjun-entrada-rbp',name:'Anjun — Ribeirão Pires',enabled:false,status,message:'Aguardando verificação de login.',last_import_at:new Date(now-300000).toISOString(),last_report_date:'2026-12-02',started_at:new Date(now-60000).toISOString(),live_view_url:'https://www.browserbase.com/sessions/test'};
+  const h=harness([flow]);h.scope.robotStartableFlow=()=>true;h.scope.robotLiveUrl=value=>value;await h.scope.refreshRobotPanel();
+  assert.match(h.body.innerHTML,/Manual · 02\/12\/2026, 13:55/);assert.match(h.body.innerHTML,/Última importação manual/);assert.match(h.body.innerHTML,/Atualização automática pausada/);
+  assert.doesNotMatch(h.body.innerHTML,/data-robot-login|data-robot-mobile|Resolver acesso|Resolver login|Falha na última tentativa|Atualizando automaticamente/);assert.equal(h.badge.style.display,'none');
+  flow.last_import_at=new Date(now-7200000).toISOString();await h.scope.refreshRobotPanel();assert.equal(h.badge.style.backgroundColor,'#d98309');assert.match(h.body.innerHTML,/Mais de 1h sem atualização/);
+ }
+});
