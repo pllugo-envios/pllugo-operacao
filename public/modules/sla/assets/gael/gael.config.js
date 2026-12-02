@@ -575,7 +575,7 @@ function gaelEnhanceDock() {
   dock.insertBefore(header, dock.firstChild);
   dock.appendChild(quick);
   const sync = () => {
-    const sla = document.querySelector('#hero-sla')?.textContent?.trim() || '—';
+    const sla = document.querySelector(gaelSafe(() => state.mode === 'operacao', false) ? '#operation-sla' : '#hero-sla')?.textContent?.trim() || '—';
     const pill = dock.querySelector('.gael-sla-pill');
     if (pill) {
       pill.textContent = `SLA ${sla && sla !== '—' ? sla + (sla.includes('%') ? '' : '%') : '—'}`;
@@ -596,8 +596,7 @@ function gaelEnhanceDock() {
     document.addEventListener('change', e => {
       if (e.target.matches('#unit-filter,#date-start,#date-end')) syncSoon();
     }, true);
-    const heroSla = document.querySelector('#hero-sla');
-    if (heroSla) new MutationObserver(syncSoon).observe(heroSla, { childList:true, characterData:true, subtree:true });
+    for (const heroSla of document.querySelectorAll('#hero-sla,#operation-sla')) new MutationObserver(syncSoon).observe(heroSla, { childList:true, characterData:true, subtree:true });
   }
   setInterval(sync, 5000);
 }

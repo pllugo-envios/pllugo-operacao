@@ -25,6 +25,12 @@ test('relatório valida unidade e totais, calcula SLA ponderado e projeta soment
  const multi=parseSlaDriverReport({...input,unit:'all',carrier:'pllugo',drivers:[{...row,carrier:'Pllugo',carriers:['J&T','iMile']}]},{units:['maua','rbp']});assert.ok(multi.unitLabel.includes('Mauá'));assert.ok(!multi.unitLabel.includes('Todas'));assert.equal(multi.drivers[0].client,'J&T / iMile');
 });
 
+test('relatório de movimentação preserva entregas de rotas anteriores e pendências independentes',()=>{
+ const report=parseSlaDriverReport({...input,basis:'movements',drivers:[{...row,total:100,delivered:120,pendentes:10}],summary:{routeTotal:100,routeDelivered:120,routePending:10,activeDrivers:1,received:null}},scope);
+ assert.equal(report.basis,'movements');assert.equal(report.summary.sla,120);assert.equal(report.summary.pending,10);assert.equal(report.drivers[0].delivered,120);
+ assert.throws(()=>parseSlaDriverReport({...input,basis:'movements',drivers:[{...row,pendentes:101}]},scope));
+});
+
 test('imagem única inclui todos os motoristas, ajusta a fonte e mantém SLA crescente sem alterar os dados',()=>{
  const drivers=Array.from({length:151},(_,i)=>({...row,name:'Motorista '+String(i+1).padStart(3,'0')+' - João Antônio da Conceição de Freitas'}));
  const inputReport={...input,drivers,summary:{routeTotal:15100,routeDelivered:12533,routePending:2567,activeDrivers:151,received:16000}},before=structuredClone(inputReport);

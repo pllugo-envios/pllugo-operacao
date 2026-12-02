@@ -25,7 +25,7 @@ export function includeAnjun(html){
  change("if (state.carrier === 'imile') return d.carrier === 'iMile';","if (state.carrier === 'imile') return d.carrier === 'iMile';\n  if (state.carrier === 'anjun') return d.carrier === 'Anjun';");
  change("driver.carrier==='iMile'?'imile':'pllugo'","driver.carrier==='iMile'?'imile':driver.carrier==='Anjun'?'anjun':'pllugo'");
  change('function refresh() {',`function refresh() {
-  const waiting=state.carrier==='anjun'&&!filteredHistory().some(day=>day.anjun);
+  const waiting=state.mode!=='operacao'&&state.carrier==='anjun'&&!filteredHistory().some(day=>day.anjun);
   document.body.classList.toggle('anjun-awaiting',waiting);
   const placeholder=document.getElementById('anjun-awaiting-panel');if(placeholder)placeholder.hidden=!waiting;
   if(waiting){document.getElementById('window-info').textContent='—';document.getElementById('day-count').textContent='0';return;}`);

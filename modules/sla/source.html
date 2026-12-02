@@ -942,8 +942,8 @@
   <div class="container">
 
     <div class="mode-tabs operation-nav">
-      <button class="mode-tab active" data-mode="geral">Visão Geral</button>
-      <button class="mode-tab" data-mode="operacao">Visão Operação</button>
+      <button class="mode-tab active" data-mode="geral">SLA Geral</button>
+      <button class="mode-tab" data-mode="operacao">SLA Operação</button>
       <button class="mode-tab" data-mode="torre">Torre de Controle <span class="nav-alert-badge" id="nav-alert-badge" style="display:none">0</span></button>
       <button class="mode-tab" data-mode="base">Gestão de Base</button>
     </div>
@@ -1054,52 +1054,24 @@
       </div>
     </div>
 
-    <div class="section operation-section" id="operation-section" style="display:none">
-      <div class="section-header">
-        <div>
-          <div class="section-title">Visão Operação — realidade do dia</div>
-          <div class="section-sub">Saída em rota, conclusão no mesmo dia e sinais de capacidade operacional</div>
-        </div>
-        <div class="filter-info"><span id="operation-scope">Todas as unidades</span> · <strong id="operation-driver-count">0</strong> motoristas ativos</div>
-      </div>
-      <div class="operation-head">
-        <div class="operation-score">
-          <div class="operation-label">SLA Operacional</div>
-          <div class="operation-score-value"><span id="operation-sla">—</span><span class="pct">%</span></div>
-          <div class="operation-score-text" id="operation-score-text">Pedidos que saíram em rota e foram entregues no mesmo dia.</div>
-        </div>
-        <div class="operation-flow">
-          <div class="operation-card">
-            <span>Recebidos na base</span>
-            <strong id="operation-received">—</strong>
-            <small id="operation-received-sub">disponível após novo import J&T</small>
-          </div>
-          <div class="operation-card primary">
-            <span>Saíram em rota</span>
-            <strong id="operation-route">—</strong>
-            <small id="operation-route-sub">OFD operacional</small>
-          </div>
-          <div class="operation-card primary">
-            <span>Concluídos no dia</span>
-            <strong id="operation-done">—</strong>
-            <small id="operation-done-sub">entregues na data da rota</small>
-          </div>
-          <div class="operation-card warn">
-            <span>Não concluídos</span>
-            <strong id="operation-pending">—</strong>
-            <small id="operation-pending-sub">ficaram para tratar</small>
-          </div>
+    <div class="operation-section" id="operation-section" style="display:none">
+      <div class="op-scope" id="operation-scope">Todas as unidades</div>
+      <button type="button" id="operation-retry" class="op-retry" hidden>Tentar consulta novamente</button>
+      <div class="hero op-hero">
+        <div class="hero-main"><div class="hero-label">SLA Operação · período selecionado</div><div class="hero-sla-number" id="operation-score"><span id="operation-sla">—</span><span class="pct">%</span></div><div class="hero-status-pill" id="operation-pill">Consultando…</div><div class="hero-context" id="operation-score-text">Saídas e entregas registradas no período.</div></div>
+        <div class="hero-side">
+          <div class="hero-mini entregues"><div class="hero-mini-label">Entregues</div><div class="hero-mini-value" id="operation-done">—</div><div class="hero-mini-sub">Baixas realizadas no período</div></div>
+          <div class="hero-mini pendentes"><div class="hero-mini-label">Pendentes da rota</div><div class="hero-mini-value" id="operation-pending">—</div><div class="hero-mini-sub" id="operation-pending-sub">Sem baixa no período</div></div>
+          <div class="hero-mini total"><div class="hero-mini-label">Em rota</div><div class="hero-mini-value" id="operation-route">—</div><div class="hero-mini-sub">Saídas registradas no período</div></div>
+          <div class="hero-mini drivers"><div class="hero-mini-label">Motoristas ativos</div><div class="hero-mini-value" id="operation-driver-count">—</div><div class="hero-mini-sub">Com movimentação no período</div></div>
         </div>
       </div>
-      <div class="operation-subtabs">
-        <button class="operation-subtab active" data-op-view="resumo">Resumo</button>
-        <button class="operation-subtab" data-op-view="motoristas">Motoristas</button>
-        <button class="operation-subtab" data-op-view="ofensores">Ofensores</button>
-      </div>
-      <div id="operation-summary">
-        <div class="operation-diagnosis" id="operation-diagnosis"></div>
-      </div>
+      <div class="executive-kpis op-goals"><div class="exec-kpi"><span>Meta</span><strong>95,0%</strong><small>sobre o volume em rota</small></div><div class="exec-kpi"><span>Gap</span><strong id="operation-gap">—</strong><small>para a meta</small></div><div class="exec-kpi"><span>Para a meta</span><strong id="operation-needed">—</strong><small id="operation-needed-sub">entregas para chegar a 95%</small></div></div>
+      <section class="section op-overview-section"><div class="section-header"><div><div class="section-title">Prioridades do dia</div><div class="section-sub">Abra a unidade para ver os motoristas em atenção e sugestões para atingir a meta.</div></div></div><div class="op-priorities-grid" id="operation-priorities"></div></section>
+      <section class="section op-overview-section"><div class="section-header"><div><div class="section-title">Performance por unidade</div><div class="section-sub">Desempenho de cada cliente dentro da unidade.</div></div></div><div class="op-units-grid" id="operation-units"></div></section>
+      <div class="op-drivers-tabs"><h2>Motoristas e ofensores</h2><div class="operation-subtabs"><button class="operation-subtab active" data-op-view="motoristas">Motoristas</button><button class="operation-subtab" data-op-view="ofensores">Ofensores</button></div></div>
     </div>
+    <dialog id="operation-priority-modal" aria-labelledby="op-priority-title"><div class="op-priority-dialog"><header><div><small>PRIORIDADES DA OPERAÇÃO</small><h2 id="op-priority-title"></h2></div><button type="button" id="op-priority-close" aria-label="Fechar prioridades">×</button></header><p id="op-priority-description"></p><div class="op-priority-totals" id="op-priority-totals"></div><label class="op-priority-search">Buscar motorista<input id="op-priority-search" type="search" placeholder="Nome do motorista" autocomplete="off"></label><div id="op-priority-drivers"></div><p id="op-priority-unallocated"></p></div></dialog>
 
     <div class="section tower-section" id="tower-section" style="display:none">
       <div class="section-header">
@@ -1513,7 +1485,7 @@
               <th class="rank">#</th>
               <th data-sort="name">Motorista</th>
               <th data-sort="carrier">Transportadora</th>
-              <th class="num" data-sort="total">Entregas</th>
+              <th class="num" data-sort="total">Em rota</th>
               <th class="num" data-sort="delivered">Entregues</th>
               <th class="num" data-sort="pendentes">Pendentes</th>
               <th class="num" data-sort="days">Dias</th>
@@ -3379,7 +3351,8 @@ function unitMapForDay(day) {
   return map;
 }
 
-let state = { mode: 'geral', operationView: 'resumo', period: 1, customDay: null, customStart: null, customEnd: null, carrier: 'pllugo', unit: 'all', selectedDriver: null, sort: { col: 'impact', dir: 'desc' } };
+let state = { mode: 'geral', operationView: 'motoristas', period: 1, customDay: null, customStart: null, customEnd: null, carrier: 'pllugo', unit: 'all', selectedDriver: null, sort: { col: 'impact', dir: 'desc' } };
+/* SLA_OPERATION_MODULE */
 let charts = { sla: null, vol: null, detail: null };
 
 function dateInRange(d) {
@@ -4221,6 +4194,7 @@ function renderPriorities(agg,drivers) {
 }
 
 function renderOperation(filtered, drivers) {
+  if(state.mode!=='operacao')return;
   const op = operationalMetrics(filtered, drivers);
   const cat = slaCategory(op.sla);
   const carrierLabels = { pllugo: 'Pllugo', jt: 'J&T', imile: 'iMile', jt_real: 'J&T' };
@@ -5745,20 +5719,20 @@ function renderRanking(drivers) {
     const cat = slaCategory(d.sla);
     const selected = state.selectedDriver &&
       normalizeDriverName(state.selectedDriver.name) === normalizeDriverName(d.name) &&
-      (d.carrier === state.selectedDriver.carrier || (d.carriers || []).includes(state.selectedDriver.carrier));
+      (d.carrier === state.selectedDriver.carrier || (d.carriers || []).includes(state.selectedDriver.carrier)) && (!state.selectedDriver.unit || state.selectedDriver.unit===d.unit);
     return `
       <tr class="${selected ? 'selected-driver-row' : ''}">
         <td class="rank">${i + 1}</td>
-        <td><span class="driver-name" data-driver="${encodeURIComponent(d.name + '|' + d.carrier)}">${escapeHTML(d.name)}</span></td>
+        <td><span class="driver-name" data-driver="${encodeURIComponent(d.name + '|' + d.carrier + '|' + (d.unit||''))}">${escapeHTML(d.name)}</span>${d.unit?`<small class="driver-unit-label">${escapeHTML(unitLabel(d.unit))}</small>`:''}</td>
         <td><span class="carrier-tag ${carrierClass(d.carrier)}">${escapeHTML(d.carrier)}</span></td>
         <td class="num">${fmt(d.total)}</td>
         <td class="num" style="color:#16A66D">${fmt(d.delivered)}</td>
         <td class="num" style="color:#D98309">${fmt(d.pendentes)}</td>
         <td class="num">${fmt(d.days)}</td>
-        <td class="num"><strong>${fmtPct(d.sla)}</strong></td>
+        <td class="num"><strong>${d.total?fmtPct(d.sla):'—'}</strong></td>
         <td class="num" style="color:#F04A4F;font-weight:700">-${((d.pendentes / Math.max(1, d.total)) * 100).toFixed(1)}%</td>
-        <td><div class="progress-bar"><div class="progress-fill" style="width:${d.sla}%; background:${cat.color}"></div></div></td>
-        <td><span class="pill ${cat.cls}">${cat.label}</span></td>
+        <td><div class="progress-bar"><div class="progress-fill" style="width:${Math.min(100,d.sla)}%; background:${cat.color}"></div></div></td>
+        <td><span class="pill ${cat.cls}">${d.total?cat.label:'Rotas anteriores'}</span></td>
       </tr>
       ${selected ? `
       <tr class="driver-detail-row">
@@ -5781,11 +5755,11 @@ function renderRanking(drivers) {
     `;
   }).join('');
   $$('.driver-name').forEach(el => el.addEventListener('click', () => {
-    const [name, carrier] = decodeURIComponent(el.dataset.driver).split('|');
+    const [name, carrier, unit] = decodeURIComponent(el.dataset.driver).split('|');
     const same = state.selectedDriver &&
       normalizeDriverName(state.selectedDriver.name) === normalizeDriverName(name) &&
-      state.selectedDriver.carrier === carrier;
-    state.selectedDriver = same ? null : { name, carrier };
+      state.selectedDriver.carrier === carrier && (state.selectedDriver.unit||'')===(unit||'');
+    state.selectedDriver = same ? null : { name, carrier, unit };
     refresh();
   }));
 }
@@ -5793,7 +5767,7 @@ function renderIndividualList(drivers) {
   const listEl = $('#driver-search-list');
   if (!listEl) return;
   listEl.innerHTML = drivers.map(d => `
-    <div class="driver-item ${state.selectedDriver && state.selectedDriver.name === d.name && state.selectedDriver.carrier === d.carrier ? 'selected' : ''}" data-driver="${encodeURIComponent(d.name + '|' + d.carrier)}">
+    <div class="driver-item ${state.selectedDriver && state.selectedDriver.name === d.name && state.selectedDriver.carrier === d.carrier && (!state.selectedDriver.unit||state.selectedDriver.unit===d.unit) ? 'selected' : ''}" data-driver="${encodeURIComponent(d.name + '|' + d.carrier + '|' + (d.unit||''))}">
       <div>
         <div style="font-weight:500">${escapeHTML(d.name)}</div>
         <div style="font-size:11px; color:var(--gray-500)"><span class="carrier-tag ${carrierClass(d.carrier)}">${escapeHTML(d.carrier)}</span> · ${fmt(d.total)} entregas · ${d.days} dia(s)</div>
@@ -5802,8 +5776,8 @@ function renderIndividualList(drivers) {
     </div>
   `).join('');
   $$('.driver-item').forEach(el => el.addEventListener('click', () => {
-    const [name, carrier] = decodeURIComponent(el.dataset.driver).split('|');
-    state.selectedDriver = { name, carrier };
+    const [name, carrier, unit] = decodeURIComponent(el.dataset.driver).split('|');
+    state.selectedDriver = { name, carrier, unit };
     showDriverDetail();
   }));
 }
@@ -5832,6 +5806,7 @@ function renderOccurrenceBreakdown(found) {
 }
 
 function driversForCurrentView(filtered) {
+  if(state.mode==='operacao'&&typeof operationModelForCurrentView==='function')return operationModelForCurrentView()?.drivers||[];
   return driversForCarrier(state.carrier, filtered, {
     operationalJt: state.mode === 'operacao' || state.mode === 'torre'
   });
@@ -5848,7 +5823,8 @@ function operationDriverReport() {
   let end=saoPauloToday(),start=end;
   if(state.period==='custom'){start=state.customStart;end=state.customEnd;}
   else {const date=new Date(end+'T12:00:00Z');date.setUTCDate(date.getUTCDate()-(state.period==='yesterday'?1:Math.max(0,Number(state.period)-1)));start=date.toISOString().slice(0,10);if(state.period==='yesterday')end=start;}
-  return {unit:state.unit,carrier:state.carrier,start,end,search:($('#driver-search-input')?.value||'').trim(),summary:operationalMetrics(filtered,drivers),drivers:rows.map(d=>({name:d.name,carrier:d.carrier,carriers:d.carriers,total:d.total,delivered:d.delivered,pendentes:d.pendentes}))};
+  const model=state.mode==='operacao'&&typeof operationModelForCurrentView==='function'?operationModelForCurrentView():null;
+  return {unit:state.unit,carrier:state.carrier,start,end,basis:model?'movements':undefined,search:($('#driver-search-input')?.value||'').trim(),summary:model||operationalMetrics(filtered,drivers),drivers:rows.map(d=>({name:d.unit&&state.unit==='all'?d.name+' · '+unitLabel(d.unit):d.name,carrier:d.carrier,carriers:d.carriers,total:d.total,delivered:d.delivered,pendentes:d.pendentes}))};
 }
 
 let driverReportExporting=false;
@@ -5873,7 +5849,7 @@ function showDriverDetail() {
   const selectedName = normalizeDriverName(state.selectedDriver.name);
   const found = drivers.find(d =>
     normalizeDriverName(d.name) === selectedName &&
-    (d.carrier === state.selectedDriver.carrier || (d.carriers || []).includes(state.selectedDriver.carrier))
+    (d.carrier === state.selectedDriver.carrier || (d.carriers || []).includes(state.selectedDriver.carrier)) && (!state.selectedDriver.unit || state.selectedDriver.unit===d.unit)
   );
   if (!found) return;
   $('#detail-name').textContent = found.name;
@@ -5925,6 +5901,8 @@ function applyModeVisibility() {
   vis('#ranking-section', mode==='operacao'&&state.operationView==='motoristas');
 }
 function refresh() {
+  if(state.mode==='operacao'){applyModeVisibility();renderOperationDashboard();return;}
+  if($('#operation-priority-modal')?.open)$('#operation-priority-modal').close();
   if (unitBreakdownMissingForCurrentRange().length) ensureUnitBreakdownForCurrentRange();
   const filtered = filteredHistory();
   const agg = aggregate(filtered, state.carrier);
@@ -5959,7 +5937,7 @@ function refresh() {
 function selectMode(m) {
   state.mode = m;
   if (m === 'base') { ensureBaseKnowledge(); if (typeof bmSelectView === 'function') bmSelectView(BM.view); }
-  if (m === 'operacao') state.operationView = state.operationView || 'resumo';
+  if (m === 'operacao') state.operationView = 'motoristas';
   state.selectedDriver = null;
   $$('.mode-tab').forEach(t => t.classList.toggle('active', t.dataset.mode === m));
   $$('.operation-subtab').forEach(t => t.classList.toggle('active', t.dataset.opView === state.operationView));
@@ -5968,6 +5946,7 @@ function selectMode(m) {
 }
 
 function selectOperationView(v) {
+  if(!['motoristas','ofensores'].includes(v))v='motoristas';
   state.operationView = v;
   state.selectedDriver = null;
   $$('.operation-subtab').forEach(t => t.classList.toggle('active', t.dataset.opView === v));

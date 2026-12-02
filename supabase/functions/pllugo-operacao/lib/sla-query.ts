@@ -2,6 +2,7 @@
 // the existing SLA identity and RLS, never as service_role.
 import type {UnitScope} from './unit-scope.ts';
 import {scopedSlaSource} from './sla-scope.ts';
+import {operationSummarySql} from './sla-operation-query.ts';
 const reads:Record<string,string[]>={public:['sla_days','sla_drivers','tower_snapshots','tower_status','orders','order_events','operational_orders','v_order_current_intelligence','driver_interventions','driver_profiles','robot_flow_status','robot_login_requests'],app:['bases','drivers','announcements','unmatched_aliases','tickets','ticket_events','alerts']};
 const writes:Record<string,string[]>={sla_days:['upsert'],sla_drivers:['upsert','delete'],tower_snapshots:['upsert'],tower_status:['upsert'],orders:['upsert'],order_events:['upsert'],operational_orders:['upsert'],import_batches:['insert','update'],driver_interventions:['insert']};
 const rpcs:Record<string,{args:Record<string,string>,scalar?:boolean}>={
@@ -23,6 +24,11 @@ export function compileSlaQuery(q:any,scope?:UnitScope){
  if(q.rpc){const spec=rpcs[q.schema+'.'+q.rpc];if(!spec||!q.args||Array.isArray(q.args)||Object.keys(q.args).length>8)return fail();const args=Object.entries(q.args).map(([name,value])=>{const type=spec.args[name];if(!type)return fail();if(type==='uuid[]'){if(!Array.isArray(value)||value.length>100||value.some(v=>typeof v!=='string'||!/^[a-f0-9-]{36}$/i.test(v)))return fail();return ident(name)+' => ARRAY['+value.map(v=>param(v)+'::uuid').join(',')+']::uuid[]'}return ident(name)+' => '+param(value)+'::'+type});return {text:`SELECT ${spec.scalar?'':'* FROM '}${ident(q.schema)}.${ident(q.rpc)}(${args.join(',')})${spec.scalar?' AS value':''}`,values,scalar:!!spec.scalar,single:null,requiresRobot:q.rpc==='robot_request_jms_login'};}
  const op=q.op||'select',table=ident(q.schema)+'.'+ident(q.table),alias='t';
  if(op==='select'?!reads[q.schema]?.includes(q.table):q.schema!=='public'||!writes[q.table]?.includes(op))return fail();
+ if(q.summary==='operation'){
+   if(q.schema!=='public'||q.table!=='operational_orders'||op!=='select'||!Array.isArray(q.filters)||q.filters.length||!Array.isArray(q.orders)||q.orders.length)return fail();
+   let text:string;try{text=operationSummarySql(q.operation,table=>scope&&!scope.isAdmin?scopedSlaSource(table,scope,param):'public.'+ident(table),param);}catch{return fail();}
+   return {text,values,scalar:true,single:null,requiresRobot:false};
+ }
  let source=table;if(scope&&!scope.isAdmin){try{source=scopedSlaSource(q.table,scope,param);}catch{return fail();}}
  if(q.summary!==undefined){
   if(q.summary!=='monthly'||q.schema!=='public'||q.table!=='sla_days'||op!=='select')return fail();

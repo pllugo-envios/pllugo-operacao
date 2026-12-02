@@ -11,6 +11,7 @@ const isoDate=(v:any)=>{if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v)||
 const rate=(total:number,delivered:number)=>total?Math.round(1000*delivered/total)/10:0;
 
 export function parseSlaDriverReport(input:any,scope:SlaReportScope){
+ if(input?.basis!==undefined&&input.basis!=='movements')throw Error('Critério do relatório inválido.');const movement=input?.basis==='movements';
  if(!input||!Object.hasOwn(carriers,input.carrier)||!['all',...Object.keys(units)].includes(input.unit))throw Error('Filtro inválido para o relatório.');
  const allowed=scope?.isAdmin?Object.keys(units):(scope?.units||[]).filter(u=>Object.hasOwn(units,u));
  if(!allowed.length||(input.unit!=='all'&&!allowed.includes(input.unit)))throw Error('Unidade não permitida.');
@@ -19,14 +20,14 @@ export function parseSlaDriverReport(input:any,scope:SlaReportScope){
  if(input.drivers.length>5000)throw Error('Selecione um período menor para gerar até 5.000 motoristas.');
  const drivers:ReportDriver[]=input.drivers.map((d:any)=>{
   const name=text(d.name);if(!name||!clientNames.includes(d.carrier))throw Error('Motorista inválido no relatório.');
-  const total=count(d.total),delivered=count(d.delivered),pending=count(d.pendentes);if(delivered>total||pending!==total-delivered)throw Error('Totais do motorista não conferem.');
+  const total=count(d.total),delivered=count(d.delivered),pending=count(d.pendentes);if(movement?pending>total:delivered>total||pending!==total-delivered)throw Error('Totais do motorista não conferem.');
   const clients=Array.isArray(d.carriers)&&d.carriers.length?d.carriers:[d.carrier];if(clients.length>4||clients.some((c:any)=>!clientNames.includes(c)))throw Error('Cliente inválido.');
   return {name,client:[...new Set(clients)].join(' / '),total,delivered,pending,sla:rate(total,delivered)};
  });
  const s=input.summary;if(!s)throw Error('Resumo da operação indisponível.');
  const total=count(s.routeTotal),delivered=count(s.routeDelivered),pending=count(s.routePending),activeDrivers=count(s.activeDrivers);
- if(delivered>total||pending!==total-delivered||activeDrivers<drivers.length)throw Error('Totais da operação não conferem.');
- return {unit:input.unit as string,unitLabel:input.unit==='all'?(allowed.length===3?'Todas as unidades':allowed.map(u=>units[u]).join(' / ')):units[input.unit],carrier:input.carrier as string,carrierLabel:carriers[input.carrier],start,end,search:text(input.search||'',200),drivers,summary:{total,delivered,pending,activeDrivers,received:s.received==null?null:count(s.received),sla:rate(total,delivered)}};
+ if((movement?pending>total:delivered>total||pending!==total-delivered)||activeDrivers<drivers.length)throw Error('Totais da operação não conferem.');
+ return {unit:input.unit as string,unitLabel:input.unit==='all'?(allowed.length===3?'Todas as unidades':allowed.map(u=>units[u]).join(' / ')):units[input.unit],carrier:input.carrier as string,carrierLabel:carriers[input.carrier],basis:movement?'movements':'cohort',start,end,search:text(input.search||'',200),drivers,summary:{total,delivered,pending,activeDrivers,received:s.received==null?null:count(s.received),sla:rate(total,delivered)}};
 }
 
 export type SlaDriverReport=ReturnType<typeof parseSlaDriverReport>;
