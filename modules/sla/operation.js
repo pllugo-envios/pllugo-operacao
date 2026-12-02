@@ -100,7 +100,7 @@ function renderOperationDashboard(force=false){
  $('#operation-pending-sub').textContent='Das rotas do período, sem baixa até o fim dele';
  renderOperationPriorities(model);renderOperationUnitCards(model);
  if(ready){const drivers=model.drivers;renderRanking(searchedDrivers(drivers));renderIndividualList(searchedDrivers(drivers));renderOfensores(drivers);renderCauses({total:model.total},drivers);if(state.selectedDriver)showDriverDetail();}
- else $('#driver-body').innerHTML='<tr><td colspan="11" class="op-no-data">'+(cache.error?'Não foi possível carregar os motoristas.':'Consultando os motoristas…')+'</td></tr>';
+ else $('#driver-body').innerHTML='<tr><td colspan="10" class="op-no-data">'+(cache.error?'Não foi possível carregar os motoristas.':'Consultando os motoristas…')+'</td></tr>';
 }
 function operationPriorityMessage(driver,unit){
  const name=driver.name,unitName=unitLabel(unit.unit);

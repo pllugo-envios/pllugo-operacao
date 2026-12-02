@@ -1490,7 +1490,6 @@
               <th class="num" data-sort="pendentes">Pendentes</th>
               <th class="num" data-sort="days">Dias</th>
               <th class="num" data-sort="sla">SLA %</th>
-              <th class="num" data-sort="impact">Impacto</th>
               <th>Performance</th>
               <th>Status</th>
             </tr>
@@ -3351,7 +3350,7 @@ function unitMapForDay(day) {
   return map;
 }
 
-let state = { mode: 'geral', operationView: 'motoristas', period: 1, customDay: null, customStart: null, customEnd: null, carrier: 'pllugo', unit: 'all', selectedDriver: null, sort: { col: 'impact', dir: 'desc' } };
+let state = { mode: 'geral', operationView: 'motoristas', period: 1, customDay: null, customStart: null, customEnd: null, carrier: 'pllugo', unit: 'all', selectedDriver: null, sort: { col: 'sla', dir: 'asc' } };
 /* SLA_OPERATION_MODULE */
 let charts = { sla: null, vol: null, detail: null };
 
@@ -5703,10 +5702,10 @@ function renderDesconsiderados(agg) {
 })();
 
 function sortDrivers(drivers) {
-  drivers = drivers.map(d => ({...d, impact: d.pendentes || 0}));
   const { col, dir } = state.sort;
   const f = dir === 'asc' ? 1 : -1;
   return [...drivers].sort((a, b) => {
+    if (col === 'sla' && (!a.total || !b.total)) return Number(!a.total) - Number(!b.total);
     const av = a[col], bv = b[col];
     if (typeof av === 'string') return av.localeCompare(bv) * f;
     return ((av || 0) - (bv || 0)) * f;
@@ -5730,13 +5729,12 @@ function renderRanking(drivers) {
         <td class="num" style="color:#D98309">${fmt(d.pendentes)}</td>
         <td class="num">${fmt(d.days)}</td>
         <td class="num"><strong>${d.total?fmtPct(d.sla):'—'}</strong></td>
-        <td class="num" style="color:#F04A4F;font-weight:700">-${((d.pendentes / Math.max(1, d.total)) * 100).toFixed(1)}%</td>
         <td><div class="progress-bar"><div class="progress-fill" style="width:${Math.min(100,d.sla)}%; background:${cat.color}"></div></div></td>
         <td><span class="pill ${cat.cls}">${d.total?cat.label:'Rotas anteriores'}</span></td>
       </tr>
       ${selected ? `
       <tr class="driver-detail-row">
-        <td colspan="11">
+        <td colspan="10">
           <div class="driver-detail-panel" id="driver-detail">
             <div class="section-header">
               <div>
@@ -5937,7 +5935,7 @@ function refresh() {
 function selectMode(m) {
   state.mode = m;
   if (m === 'base') { ensureBaseKnowledge(); if (typeof bmSelectView === 'function') bmSelectView(BM.view); }
-  if (m === 'operacao') state.operationView = 'motoristas';
+  if (m === 'operacao') { state.operationView = 'motoristas'; state.sort = { col: 'sla', dir: 'asc' }; updateSortIndicators(); }
   state.selectedDriver = null;
   $$('.mode-tab').forEach(t => t.classList.toggle('active', t.dataset.mode === m));
   $$('.operation-subtab').forEach(t => t.classList.toggle('active', t.dataset.opView === state.operationView));

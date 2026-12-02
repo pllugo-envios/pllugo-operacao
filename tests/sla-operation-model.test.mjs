@@ -35,6 +35,6 @@ test('tela tem duas abas e abre motoristas; metas, prioridades e clientes por un
  assert.doesNotMatch(operation,/data-op-view="resumo"|Recebidos na base|Backlog|Retidos|Base elegível|Performance por cliente/);
  assert.match(operation,/data-op-view="motoristas"/);assert.match(operation,/data-op-view="ofensores"/);
  assert.ok(operation.indexOf('id="operation-needed"')<operation.indexOf('id="operation-priorities"'));assert.ok(operation.indexOf('id="operation-priorities"')<operation.indexOf('id="operation-units"'));
- assert.ok(html.includes("if (m === 'operacao') state.operationView = 'motoristas';"));
+ assert.match(html,/if \(m === 'operacao'\) \{ state\.operationView = 'motoristas';/);
  const nav=await readFile('lib/app-modules.ts','utf8');assert.match(nav,/'SLA:geral','SLA Geral'/);assert.match(nav,/'SLA:operacao','SLA Operação'/);
 });
