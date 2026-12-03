@@ -52,11 +52,11 @@ test('rateio inteiro permanece proporcional e estável mesmo com empates e volum
   for(const d of result.drivers){assert.ok(Math.abs(d.assignedToGoal-target*d.pendentes/capacity)<1);assert.equal(d.assignedToGoal,reversed.drivers.find(r=>r.key===d.key).assignedToGoal);}
  }
 });
-test('tela tem duas abas e abre motoristas; metas, prioridades e clientes por unidade preservam a ordem',async()=>{
+test('tela tem duas abas e abre motoristas; metas vêm antes da performance por unidade',async()=>{
  const html=await readFile('modules/sla/source.html','utf8');const operation=html.slice(html.indexOf('<div class="operation-section"'),html.indexOf('<div class="section tower-section"'));
  assert.doesNotMatch(operation,/data-op-view="resumo"|Recebidos na base|Backlog|Retidos|Base elegível|Performance por cliente/);
  assert.match(operation,/data-op-view="motoristas"/);assert.match(operation,/data-op-view="ofensores"/);
- assert.ok(operation.indexOf('id="operation-needed"')<operation.indexOf('id="operation-priorities"'));assert.ok(operation.indexOf('id="operation-priorities"')<operation.indexOf('id="operation-units"'));
+ assert.ok(operation.indexOf('id="operation-needed"')<operation.indexOf('id="operation-units"'));
  assert.match(html,/if \(m === 'operacao'\) \{ state\.operationView = 'motoristas';/);
  const nav=await readFile('lib/app-modules.ts','utf8');assert.match(nav,/'SLA:geral','SLA Geral'/);assert.match(nav,/'SLA:operacao','SLA Operação'/);
 });
