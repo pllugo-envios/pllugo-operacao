@@ -14,7 +14,7 @@ export function operationSummarySql(input:any,source:(table:string)=>string,para
    (o.ofd_at AT TIME ZONE 'America/Sao_Paulo')::date AS date,
    COALESCE(NULLIF(btrim(o.driver_name),''),'Sem motorista identificado') AS driver_name
   FROM ${operations} o
-  WHERE o.source IN ('J&T','Anjun') AND o.unit IN ('maua','maua2','rbp') AND o.ofd_at>=${from} AND o.ofd_at<${until}
+  WHERE o.source IN ('J&T','Anjun') AND o.unit IN ('maua','maua2','rbp') AND NULLIF(btrim(o.driver_name),'') IS NOT NULL AND o.ofd_at>=${from} AND o.ofd_at<${until}
   ORDER BY o.source,o.unit,(o.ofd_at AT TIME ZONE 'America/Sao_Paulo')::date,o.order_key,o.ofd_at DESC,o.operational_date DESC
  ), routes AS (
   SELECT d.source,d.unit,d.date,d.driver_name,count(*)::bigint AS total,0::bigint AS delivered,

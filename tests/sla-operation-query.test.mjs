@@ -26,6 +26,8 @@ test('conta saídas e baixas pela data efetiva, deduplica rotas e conserva o rec
  ('J&T','rbp','DUP','Bruno','2026-11-01','2026-11-02T10:00-03:00',NULL),
  ('J&T','rbp','DUP','Bruno','2026-11-02','2026-11-02T11:00-03:00',NULL),
  ('J&T','rbp','NEXT','Carlos','2026-11-02','2026-11-02T10:00-03:00','Atenção'),
+ ('Anjun','rbp','NO_DRIVER',NULL,'2026-11-01','2026-11-02T12:00-03:00',NULL),
+ ('Anjun','rbp','BLANK_DRIVER','   ','2026-11-01','2026-11-02T12:00-03:00',NULL),
  ('J&T','maua','OTHER','Ana','2026-11-02','2026-11-02T10:00-03:00',NULL);
  INSERT INTO sla_days VALUES('2026-11-02','imile',110,89,21,0,80.9,NULL,0,'[]','{"rbp":{"total":100,"entregues":80,"pendentes":20,"drivers":[{"name":"Dora","total":100,"delivered":80,"pendentes":20,"problems":0}]},"maua":{"total":10,"entregues":9,"pendentes":1,"drivers":[{"name":"Eva","total":10,"delivered":9,"pendentes":1,"problems":0}]}}',now());`);
  const compiled=compileSlaQuery(request(),{isAdmin:false,units:['rbp'],allUnits:false});
@@ -35,6 +37,7 @@ test('conta saídas e baixas pela data efetiva, deduplica rotas e conserva o rec
  assert.deepEqual(totals,{total:103,delivered:84,pending:21});
  const anjun=value.rows.find(r=>r.source==='Anjun');assert.equal(anjun.total,1);assert.equal(anjun.delivered,2);assert.equal(anjun.pending,0);
  assert.equal(value.rows.find(r=>r.driver_name==='Bruno').total,1);assert.equal(value.rows.find(r=>r.driver_name==='Carlos').delivered,0);assert.equal(value.rows.find(r=>r.driver_name==='Sem motorista identificado').delivered,1);
+ assert.equal(value.rows.find(r=>r.driver_name==='Sem motorista identificado').total,0,'Assinatura comprovada pode entrar nas entregas, mas saída sem motorista não entra na rota.');
  const admin=compileSlaQuery(request(),{isAdmin:true,units:[]});const all=slaResult((await db.query(admin.text,admin.values)).rows,admin).data;assert.ok(all.rows.some(r=>r.unit==='maua'));
  assert.equal((await db.query("SELECT count(*)::int n FROM orders")).rows[0].n,6);
  }finally{await db.close()}
