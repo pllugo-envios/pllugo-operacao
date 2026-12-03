@@ -1055,7 +1055,6 @@
     </div>
 
     <div class="operation-section" id="operation-section" style="display:none">
-      <div class="op-scope" id="operation-scope">Todas as unidades</div>
       <button type="button" id="operation-retry" class="op-retry" hidden>Tentar consulta novamente</button>
       <div class="hero op-hero">
         <div class="hero-main"><div class="hero-label">SLA Operação · período selecionado</div><div class="hero-sla-number" id="operation-score"><span id="operation-sla">—</span><span class="pct">%</span></div><div class="hero-status-pill" id="operation-pill">Consultando…</div><div class="hero-context" id="operation-score-text">Saídas e entregas registradas no período.</div></div>
@@ -1067,7 +1066,7 @@
         </div>
       </div>
       <div class="executive-kpis op-goals"><div class="exec-kpi"><span>Meta</span><strong>95,0%</strong><small>sobre o volume em rota</small></div><div class="exec-kpi"><span>Gap</span><strong id="operation-gap">—</strong><small>para a meta</small></div><div class="exec-kpi"><span>Para a meta</span><strong id="operation-needed">—</strong><small id="operation-needed-sub">entregas para chegar a 95%</small></div></div>
-      <section class="section op-overview-section"><div class="section-header"><div><div class="section-title">Prioridades do dia</div><div class="section-sub">Abra a unidade para ver os motoristas em atenção e sugestões para atingir a meta.</div></div></div><div class="op-priorities-grid" id="operation-priorities"></div></section>
+      <section class="section op-overview-section"><div class="section-header"><div><div class="section-title">Prioridades do dia</div><div class="section-sub">Abra a unidade para consultar os motoristas em atenção e suas pendências.</div></div></div><div class="op-priorities-grid" id="operation-priorities"></div></section>
       <section class="section op-overview-section"><div class="section-header"><div><div class="section-title">Performance por unidade</div><div class="section-sub">Desempenho de cada cliente dentro da unidade.</div></div></div><div class="op-units-grid" id="operation-units"></div></section>
       <div class="op-drivers-tabs"><h2>Motoristas e ofensores</h2><div class="operation-subtabs"><button class="operation-subtab active" data-op-view="motoristas">Motoristas</button><button class="operation-subtab" data-op-view="ofensores">Ofensores</button></div></div>
     </div>
@@ -3350,7 +3349,7 @@ function unitMapForDay(day) {
   return map;
 }
 
-let state = { mode: 'geral', operationView: 'motoristas', period: 1, customDay: null, customStart: null, customEnd: null, carrier: 'pllugo', unit: 'all', selectedDriver: null, sort: { col: 'sla', dir: 'asc' } };
+let state = { mode: 'geral', operationView: 'motoristas', period: 1, customDay: null, customStart: null, customEnd: null, carrier: 'pllugo', unit: 'all', selectedDriver: null, sort: { col: 'pendentes', dir: 'desc' } };
 /* SLA_OPERATION_MODULE */
 let charts = { sla: null, vol: null, detail: null };
 
@@ -3510,7 +3509,61 @@ const DRIVER_NAME_ALIASES = {
   'samuel tavares silva': 'samuel tavares',
   'taires bispo da silva sousa': 'tamires bispo da silva sousa',
   'grabriella dias teruel silva': 'gabriela dias teruel silva',
-  'tayla bacil mimar vecchi abrao': 'tayla bacil mimar'
+  'tayla bacil mimar vecchi abrao': 'tayla bacil mimar',
+  'alexandrebastosd239':'alexandre bastos',
+  'amandacristinad239':'amanda cristina bulbow',
+  'andrewhenriqued239':'andrew henrique barbosa santos',
+  'barbaraoliveirad239':'barbara stefanye oliveira',
+  'brunomatheusd239':'bruno matheus da silva araujo',
+  'carlosalvesd239':'carlos alves',
+  'christianmartinscascardid239':'christian martins cascardi',
+  'christianpivad239':'christian piva meneses',
+  'clodoaldomarciod239':'clodoaldo marcio da silva',
+  'danielferreirad239':'daniel ferreira de araujo',
+  'danilofreired239':'danilo freire vacco santos',
+  'denismunizbarretod239':'denis muniz barreto',
+  'edilainefernandesd239':'edilaine fernandes',
+  'edisonmarcondesdefariad239':'edison marcondes de faria',
+  'edsonsouzad239':'edson souza pontes',
+  'emersonmarcelod239':'emerson marcelo dos santos',
+  'felipecandidodemellod239':'felipe candido mello',
+  'felipehenriqued239':'felipe henrique rodrigues cardoso',
+  'filipisantosd239':'filipi santos',
+  'flaviosouzad2':'flavio sousa',
+  'gisleineclementinod239':'gisleine clementinho de paula',
+  'guilhermeandraded239':'guilherme andrade',
+  'guilhermefreitasd239':'guilherme rodrigo freitas rocha',
+  'igormendoncad239':'igor mendonca',
+  'ivetemariad239':'ivete maria da silva maria',
+  'jessicaaltevidelucenad239':'jessica altevi de lucena',
+  'josemariod239':'jose mario savero avora',
+  'juansilvad239':'juan silva souza',
+  'kaiquemasleyd239':'kaique masley gusmao vieira',
+  'karyntamaramateusd239':'karyn tamara mateus',
+  'kellycristinad239':'kelly cristina martins bellan',
+  'kelvinfaustinod239':'kelvin faustino santos',
+  'leonardoluizd239':'leonardo luiz pereira',
+  'lisriepedrosod239':'lisrie pedroso',
+  'lucassobreirad239':'lucas sobreira silva',
+  'marad239':'mara aparecida jacintho',
+  'marcoseduardod239':'marcos eduardo da silva',
+  'maristelad239':'maristela francisca da silva',
+  'nathancaued239':'nathan caue de oliveira',
+  'neiderodriguesd239':'neide rodrigues dos anjos chagas',
+  'palomarodriguesd239':'paloma rodrigues duscilino',
+  'rafaeldenisd239':'rafael denis vieira',
+  'ryannvictorarmelinsilvad239':'ryann victor armelin silva',
+  'sidneydossantosprestaluzd239':'sidney dos santos presta luz',
+  'suelenpaeslandimd239':'suelen paes landim',
+  'thalyaalmeidad239':'thalya almeida ribeiro duarte',
+  'thalyaalmeidaribeirod239':'thalya almeida ribeiro duarte',
+  'tiagohenriqued239':'tiago henrique de jesus rodrigues',
+  'valeriaarrudad239':'valeria arruda da silva',
+  'vandaalmeidad239':'vanda almeida',
+  'viniciusfaustinod239':'vinicius faustino santos',
+  'waltersantosd239':'walter dos santos carvalho',
+  'wemersonsantosd239':'wemerson dos santos',
+  'williamalmeidad239':'william almeida silva'
 };
 
 const DRIVER_DISPLAY_NAMES = {
@@ -3546,7 +3599,11 @@ function normalizeDriverName(name) {
 
 function displayDriverName(name) {
   const normalized = normalizeDriverName(name);
-  return DRIVER_DISPLAY_NAMES[normalized] || String(name || '').trim();
+  return DRIVER_DISPLAY_NAMES[normalized] || (/d(?:239|2)$/i.test(String(name||'').trim()) ? normalized.replace(/\b[a-z]/g,c=>c.toUpperCase()) : String(name || '').trim());
+}
+
+function driverSourceKeys(driver) {
+  return [...new Set([driver.name,...(driver.aliases||[])].map(name=>String(name||'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9\s]/g,' ').replace(/\s+/g,' ').toLowerCase()).filter(Boolean))];
 }
 
 function isInternalDriver(name) {
@@ -3612,10 +3669,10 @@ function driversForCarrier(carrier, filtered, opts = {}) {
       for (const d of s.list) {
         if (d.unassigned || d.name === 'Sem entregador atribuído') continue;
         if (!opts.includeInternal && isInternalDriver(d.name)) continue;
-        const k = carrier === 'pllugo' ? normalizeDriverName(d.name) : `${s.carrier}|${d.name}`;
+        const k = carrier === 'pllugo' ? normalizeDriverName(d.name) : `${s.carrier}|${normalizeDriverName(d.name)}`;
         if (!map[k]) {
           map[k] = {
-            name: carrier === 'pllugo' ? displayDriverName(d.name) : d.name,
+            name: displayDriverName(d.name),
             carrier: carrier === 'pllugo' ? 'Pllugo' : s.carrier,
             carriers: [],
             total: 0,
@@ -5494,12 +5551,12 @@ async function loadDriverOrders(d){
   try{
     const refDate = towerReferenceDate();
     const nextDate = addDaysYMD(refDate, 1);
-    const {data:eventData,error:eventError}=await sb.from('order_events').select('order_key,tracking_number,event_type,event_at,problem_reason,unit,source').eq('driver_key',normalizeDriverName(d.name)).gte('event_at',`${refDate}T00:00:00-03:00`).lt('event_at',`${nextDate}T00:00:00-03:00`).limit(300);
+    const {data:eventData,error:eventError}=await sb.from('order_events').select('order_key,tracking_number,event_type,event_at,problem_reason,unit,source').in('driver_key',driverSourceKeys(d)).gte('event_at',`${refDate}T00:00:00-03:00`).lt('event_at',`${nextDate}T00:00:00-03:00`).limit(300);
     if(!eventError){
       const eventRows = ordersFromDriverEvents(eventData || []);
       if(eventRows.length){renderDriverOrdersRows(eventRows, d, 'Pedidos carregados da linha do tempo granular por pedido.');return;}
     }
-    const key=normalizeDriverName(d.name); const {data,error}=await sb.from('operational_orders').select('tracking_number,order_number,operational_status,occurrence_type,ofd_at,delivered_at,unit,source').eq('operational_date',towerReferenceDate()).eq('driver_key',key).limit(100);
+    const key=normalizeDriverName(d.name); const {data,error}=await sb.from('operational_orders').select('tracking_number,order_number,operational_status,occurrence_type,ofd_at,delivered_at,unit,source').eq('operational_date',towerReferenceDate()).in('driver_key',driverSourceKeys(d)).limit(100);
     if(error)throw error; const rows=data||[];
     if(!rows.length){body.innerHTML='<div class="drawer-empty"><strong>Nenhum ID de pedido encontrado para este motorista.</strong><br>A fonte atual pode estar agregada por motorista ou o snapshot foi criado antes desta melhoria. Reimporte o relatório de monitoramento para popular os IDs quando o arquivo tiver pedido/remessa.</div>';return;}
     renderDriverOrdersRows(rows, d, 'Pedidos carregados da tabela operacional granular.');
@@ -5508,7 +5565,7 @@ async function loadDriverOrders(d){
 async function loadDriverInterventions(d){
   const body=$('#app-drawer-body'); if(!sb){body.innerHTML='<div class="drawer-empty">Supabase indisponível neste momento.</div>';return;}
   try{
-    const {data,error}=await sb.from('driver_interventions').select('*').eq('operational_date',towerReferenceDate()).eq('driver_key',normalizeDriverName(d.name)).order('created_at',{ascending:false}).limit(50); if(error)throw error; const rows=data||[];
+    const {data,error}=await sb.from('driver_interventions').select('*').eq('operational_date',towerReferenceDate()).in('driver_key',driverSourceKeys(d)).order('created_at',{ascending:false}).limit(50); if(error)throw error; const rows=data||[];
     if(!rows.length){body.innerHTML='<div class="drawer-empty">Nenhuma intervenção registrada para esta data neste motorista.</div>';return;}
     body.innerHTML=`<div class="drawer-timeline">${rows.map(r=>`<div class="timeline-item"><strong>${r.created_at?new Date(r.created_at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'—'} · ${escapeHTML(r.actor_name_snapshot||'Usuário')}</strong><span>${escapeHTML(r.action_type||r.channel||'Intervenção')} ${r.reason?'· '+escapeHTML(r.reason):''}${r.status?' · '+escapeHTML(r.status):''}</span></div>`).join('')}</div>`;
   }catch(e){body.innerHTML='<div class="drawer-empty"><strong>Histórico de intervenções ainda não está conectado nesta versão.</strong><br>A interface está pronta para a tabela <code>driver_interventions</code>.</div>';}
@@ -5523,7 +5580,7 @@ function openDriverDrawer(d){
 async function openWhatsAppForDriver(d){
   if(!sb){showToast('Supabase indisponível para consultar o cadastro do motorista.','WhatsApp');return;}
   try{
-    const {data,error}=await sb.from('driver_profiles').select('phone_e164,whatsapp_enabled,display_name').eq('driver_key',normalizeDriverName(d.name)).limit(1); if(error)throw error;
+    const {data,error}=await sb.from('driver_profiles').select('phone_e164,whatsapp_enabled,display_name').in('driver_key',driverSourceKeys(d)).limit(1); if(error)throw error;
     const profile=data&&data[0]; if(!profile||!profile.phone_e164){showToast('Telefone ainda não cadastrado para este motorista.','WhatsApp');return;}
     const refDate=towerReferenceDate();
     const refLabel=refDate===saoPauloToday()?'hoje':refDate.split('-').reverse().join('/');
@@ -5816,7 +5873,7 @@ function searchedDrivers(drivers) {
 }
 
 function operationDriverReport() {
-  const filtered=filteredHistory(),drivers=driversForCurrentView(filtered),rows=[...searchedDrivers(drivers)].sort((a,b)=>a.sla-b.sla||b.pendentes-a.pendentes||a.name.localeCompare(b.name,'pt-BR'));
+  const filtered=filteredHistory(),drivers=driversForCurrentView(filtered),rows=[...searchedDrivers(drivers)].sort((a,b)=>b.pendentes-a.pendentes||a.sla-b.sla||a.name.localeCompare(b.name,'pt-BR'));
   if(!rows.length)throw Error('Nenhum motorista encontrado para os filtros selecionados.');
   let end=saoPauloToday(),start=end;
   if(state.period==='custom'){start=state.customStart;end=state.customEnd;}
@@ -5935,7 +5992,8 @@ function refresh() {
 function selectMode(m) {
   state.mode = m;
   if (m === 'base') { ensureBaseKnowledge(); if (typeof bmSelectView === 'function') bmSelectView(BM.view); }
-  if (m === 'operacao') { state.operationView = 'motoristas'; state.sort = { col: 'sla', dir: 'asc' }; updateSortIndicators(); }
+  if (m === 'operacao') { state.operationView = 'motoristas'; state.sort = { col: 'pendentes', dir: 'desc' }; updateSortIndicators(); }
+  document.body.dataset.slaMode=m;
   state.selectedDriver = null;
   $$('.mode-tab').forEach(t => t.classList.toggle('active', t.dataset.mode === m));
   $$('.operation-subtab').forEach(t => t.classList.toggle('active', t.dataset.opView === state.operationView));

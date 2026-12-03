@@ -1,0 +1,17 @@
+.driver-only .sla-fixed-filters{display:none}
+.op-priorities-grid{grid-template-columns:repeat(auto-fit,minmax(210px,260px));justify-content:center;gap:12px}
+.op-priority{padding:14px 16px;gap:8px;border-radius:14px}
+.op-priority-heading strong{font-size:12px}.op-priority>b{font-size:22px}.op-priority-goal{font-size:11px}.op-priority-foot{font-size:9px;padding-top:8px}
+.op-unit-head{cursor:default}.op-client-row{cursor:default}.op-client-row:hover{background:transparent}
+.op-units-grid[data-count="1"]{grid-template-columns:minmax(0,920px);justify-content:center}
+.op-units-grid[data-count="1"][data-clients="1"]{grid-template-columns:minmax(0,620px)}
+.op-units-grid[data-count="1"][data-clients="2"]{grid-template-columns:minmax(0,800px)}
+.op-units-grid[data-count="1"] .op-unit-head{justify-content:center;gap:26px;padding-top:20px}
+.op-units-grid[data-count="1"] .op-unit-head>strong{font-size:15px}
+.op-units-grid[data-count="1"] .op-unit-head>span{font-size:28px}
+.op-units-grid[data-count="1"] .op-unit-totals{text-align:center;padding:10px 28px 22px}
+.op-units-grid[data-count="1"] .op-unit-totals strong{font-size:24px}
+.op-units-grid[data-count="1"] .op-client-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:10px;padding:14px;border-top:1px solid #eef0f4;background:#fafbfc}
+.op-units-grid[data-count="1"] .op-client-row{border:1px solid #e9ecf1;border-radius:11px;padding:12px;background:#fff;gap:7px;grid-template-columns:70px repeat(3,minmax(0,1fr));text-align:center}
+.op-risk-action{justify-content:flex-end}#op-priority-unallocated{display:none}
+@media(max-width:640px){.op-priorities-grid{grid-template-columns:repeat(auto-fit,minmax(210px,280px));justify-content:center}.op-units-grid[data-count="1"] .op-unit-head{padding:16px 12px 8px;gap:16px}.op-units-grid[data-count="1"] .op-unit-head>strong{font-size:13px}.op-units-grid[data-count="1"] .op-unit-head>span{font-size:25px}.op-units-grid[data-count="1"] .op-unit-totals{padding:10px 12px 18px}.op-units-grid[data-count="1"] .op-unit-totals strong{font-size:21px}.op-units-grid[data-count="1"] .op-client-list{grid-template-columns:1fr;padding:10px}.sla-fixed-filters .filters>.container{padding:0 14px!important}.sla-fixed-filters .filters-inner{gap:9px}.sla-fixed-filters .filter-spacer{display:none}.sla-fixed-filters .carrier-tabs{padding-right:12px!important;padding-left:12px!important}}

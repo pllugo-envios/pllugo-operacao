@@ -12,7 +12,7 @@ test('embedded SLA preserves executable screens, has no second client session an
 });
 test('sandbox bridge checks parent/origin/channel, queues queries and never receives an access token',async()=>{
  const sent=[],listeners={};const parent={postMessage:m=>sent.push(m)};
- const scope={URL,Map,Promise,setTimeout,clearTimeout,setInterval,clearInterval,document:{referrer:'https://pllugo-envios.github.io/pllugo-operacao/',querySelector:()=>({content:'channel-1'}),body:{classList:{toggle(){}}}},location:{hash:''},parent,addEventListener:(name,fn)=>listeners[name]=fn,scrollTo(){}};scope.window=scope;
+ const scope={URL,Map,Promise,setTimeout,clearTimeout,setInterval,clearInterval,document:{referrer:'https://pllugo-envios.github.io/pllugo-operacao/',querySelector:s=>s==='meta[name=pllugo-channel]'?{content:'channel-1'}:null,getElementById:()=>null,body:{dataset:{},classList:{toggle(){}}}},location:{hash:''},parent,addEventListener:(name,fn)=>listeners[name]=fn,scrollTo(){}};scope.window=scope;
  vm.runInNewContext(await readFile('modules/sla/bridge.js','utf8'),scope);
  listeners.message({source:parent,origin:'https://unrelated.test',data:{type:'pllugo-sla-init',channel:'channel-1',user:{id:'bad'}}});
  listeners.message({source:parent,origin:'https://pllugo-envios.github.io',data:{type:'pllugo-sla-init',channel:'channel-1',user:{id:'good',email:'manager@example.test'}}});
@@ -32,7 +32,7 @@ test('sandbox applies trusted unit options before releasing queries and blocks D
  const sent=[],listeners={};const parent={postMessage:m=>sent.push(m)};
  const makeSelect=()=>{const select={value:'all',options:[]};select.options=['all','maua','maua2','rbp','none'].map(value=>({value,textContent:value,remove(){select.options=select.options.filter(o=>o!==this)}}));return select};
  const selects={'unit-filter':makeSelect(),'bm-filter-unit':makeSelect()};
- const scope={URL,Map,Promise,setTimeout,clearTimeout,setInterval,clearInterval,document:{referrer:'https://pllugo-envios.github.io/pllugo-operacao/',querySelector:()=>({content:'scope-channel'}),getElementById:id=>selects[id],body:{classList:{toggle(){}}}},location:{hash:''},parent,addEventListener:(name,fn)=>listeners[name]=fn,scrollTo(){}};scope.window=scope;
+ const scope={URL,Map,Promise,setTimeout,clearTimeout,setInterval,clearInterval,document:{referrer:'https://pllugo-envios.github.io/pllugo-operacao/',querySelector:s=>s==='meta[name=pllugo-channel]'?{content:'scope-channel'}:null,getElementById:id=>selects[id],body:{dataset:{},classList:{toggle(){}}}},location:{hash:''},parent,addEventListener:(name,fn)=>listeners[name]=fn,scrollTo(){}};scope.window=scope;
  vm.createContext(scope);vm.runInContext("let state={unit:'all'};const BM={filters:{unit:'all'}};function selectMode(mode){window.mode=mode}",scope);vm.runInContext(await readFile('modules/sla/bridge.js','utf8'),scope);
  listeners.message({source:parent,origin:'https://pllugo-envios.github.io',data:{type:'pllugo-sla-init',channel:'scope-channel',user:{id:'manager'},scope:{isAdmin:false,allUnits:false,units:['rbp'],labels:['Ribeirão Pires']},view:'SLA:driver'}});
  await scope.pllugoSlaReady;

@@ -72,6 +72,7 @@ renderDataQuality=function(...args){originalQualityDisplay(...args);for(const id
  .container{max-width:none!important}.topbar{padding-top:8px!important;padding-bottom:8px!important}
  body{min-width:0!important}#pd-root{margin-top:12px!important}
  .filters,.carrier-tabs{position:static!important;top:auto!important;z-index:auto!important}
+ .topbar{display:none!important}.sla-fixed-filters{position:sticky;top:0;z-index:100;background:#fff;border-bottom:1px solid #e7e9ee;box-shadow:0 4px 14px #1c243006}.sla-fixed-filters .filters{padding:10px 0;border:0}.sla-fixed-filters .carrier-tabs{margin:0;padding:6px 18px 0;border-bottom:0;background:#fafafb}.sla-fixed-filters .filters>.container{padding:0 20px}main{padding-top:18px!important}body[data-sla-mode=operacao] #data-quality-banner[data-clean=true]{display:none!important}
  #anjun-awaiting-panel{padding:32px 24px;border:1px solid #cce7d6;border-radius:16px;background:#f8fcfa;margin:12px 0 24px}#anjun-awaiting-panel h2{font-size:20px;margin:18px 0 10px;color:#345846}#anjun-awaiting-panel p{font-size:13px;line-height:1.7;color:#727c76;max-width:540px}
  body.anjun-awaiting main>.container>:not(.mode-tabs):not(.carrier-tabs):not(#data-quality-banner):not(#anjun-awaiting-panel){display:none!important}
  body.anjun-awaiting #data-quality-banner{display:none!important}
@@ -88,6 +89,7 @@ renderDataQuality=function(...args){originalQualityDisplay(...args);for(const id
  #robot-panel-body>div>div{flex:0 0 auto;min-height:0}#robot-panel-body span{white-space:normal!important;overflow-wrap:anywhere}#robot-panel-body button,#robot-panel-body a{white-space:normal!important;max-width:100%}
  @media(max-width:600px){.topbar-inner{flex-wrap:wrap!important}.topbar-right{flex-wrap:wrap!important}.filters-inner{flex-wrap:wrap!important}.carrier-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}.carrier-tabs .tab{min-width:0;padding:6px 2px}.carrier-tabs .sla-clientbadge{width:100%;max-width:66px;padding:4px}}
  </style></head>`);
+ replace('</head>','<style>'+await readFile('modules/sla/clean-layout.css','utf8')+'</style></head>');
  await mkdir('public/modules/sla',{recursive:true});await writeFile('public/modules/sla/index.html',html);
 }
 if(process.argv[1]?.endsWith('build-sla.mjs'))await buildSla();

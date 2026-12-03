@@ -14,7 +14,7 @@ test('operação separa unidade e cliente, mantém totais oficiais e remove cont
  assert.equal(model.total,290);assert.equal(model.delivered,221);assert.equal(model.pending,69);assert.equal(model.activeDrivers,2);assert.equal(model.units.length,2);
  assert.equal(model.drivers.filter(d=>d.unit==='maua').length,1);assert.equal(model.drivers.find(d=>d.unit==='maua').total,200);
  assert.equal(model.units.find(u=>u.unit==='maua').clients.length,2);assert.equal(model.units.find(u=>u.unit==='rbp').clients.length,1);
- const rbp=model.units.find(u=>u.unit==='rbp');assert.equal(rbp.needed,35);assert.equal(rbp.suggested,26);assert.equal(rbp.unallocated,9);assert.equal(rbp.drivers[0].suggested,26);
+ const rbp=model.units.find(u=>u.unit==='rbp');assert.equal(rbp.needed,35);assert.equal(rbp.drivers.length,1);assert.equal(rbp.drivers[0].name,'Ana');
  const imile=scope.buildOperationModel(data,'maua','imile',['maua','rbp']);assert.equal(imile.total,100);assert.equal(imile.delivered,90);assert.equal(imile.needed,5);
  const restricted=scope.buildOperationModel(data,'all','pllugo',['rbp']);assert.equal(restricted.total,90);assert.ok(restricted.drivers.every(d=>d.unit==='rbp'));
  assert.equal(JSON.stringify(data),before);
@@ -24,11 +24,10 @@ test('meta usa arredondamento inteiro e entrega de rota anterior não é limitad
  const model=scope.buildOperationModel({rows:[row('rbp','Anjun','Ana',1,3,0),row('rbp','Anjun','Bruno',0,2,0)]},'rbp','anjun',['rbp']);
  assert.equal(model.total,1);assert.equal(model.delivered,5);assert.equal(model.sla,500);assert.equal(model.pending,0);assert.equal(model.needed,0);assert.equal(model.drivers.length,2);
 });
-test('sugestões somam o objetivo possível, são proporcionais e nunca superam a pendência ou a meta individual',()=>{
- const drivers=[{key:'a',name:'A',total:100,delivered:50,needed:45,pendentes:50},{key:'b',name:'B',total:100,delivered:80,needed:15,pendentes:20},{key:'c',name:'C',total:20,delivered:19,needed:0,pendentes:1}];
- const result=scope.operationSuggestions(drivers,31);assert.equal(result.drivers.reduce((s,d)=>s+d.suggested,0),31);assert.equal(result.unallocated,0);
- assert.ok(result.drivers.every(d=>Number.isInteger(d.suggested)&&d.suggested<=d.pendentes&&d.suggested<=d.needed));assert.equal(result.drivers.length,2);
- const met=scope.operationSuggestions(drivers,0);assert.ok(met.drivers.every(d=>d.suggested===0));
+test('prioridades mantêm somente motoristas abaixo da meta e ordenam pelas maiores pendências',()=>{
+ const model=scope.buildOperationModel({rows:[row('rbp','Anjun','A',100,80,20),row('rbp','Anjun','B',100,50,50),row('rbp','Anjun','C',20,19,1)]},'rbp','anjun',['rbp']);
+ assert.deepEqual(Array.from(model.units[0].drivers,d=>d.name),['B','A']);
+ assert.ok(model.units[0].drivers.every(d=>d.needed>0&&d.pendentes>0));
 });
 test('tela tem duas abas e abre motoristas; metas, prioridades e clientes por unidade preservam a ordem',async()=>{
  const html=await readFile('modules/sla/source.html','utf8');const operation=html.slice(html.indexOf('<div class="operation-section"'),html.indexOf('<div class="section tower-section"'));

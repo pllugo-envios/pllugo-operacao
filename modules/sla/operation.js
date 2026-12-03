@@ -20,8 +20,8 @@ function operationDrivers(rows,carrier){
  for(const row of rows){
   const name=String(row.driver_name||'').trim();if(!name||name==='Sem motorista identificado'||isInternalDriver(name))continue;
   const canonical=normalizeDriverName(name),key=row.unit+'|'+canonical;
-  let d=map.get(key);if(!d){d={key,unit:row.unit,name:displayDriverName(name),carrier:carrier==='pllugo'?'Pllugo':row.source,carriers:[],total:0,delivered:0,pendentes:0,problems:0,occurrences:{},dailyHistory:[],activeDates:[]};map.set(key,d);}
-  if(!d.carriers.includes(row.source))d.carriers.push(row.source);
+  let d=map.get(key);if(!d){d={key,unit:row.unit,name:displayDriverName(name),carrier:carrier==='pllugo'?'Pllugo':row.source,carriers:[],aliases:[],total:0,delivered:0,pendentes:0,problems:0,occurrences:{},dailyHistory:[],activeDates:[]};map.set(key,d);}
+  if(!d.carriers.includes(row.source))d.carriers.push(row.source);if(!d.aliases.includes(name))d.aliases.push(name);
   const total=Number(row.total)||0,delivered=Number(row.delivered)||0,pending=Number(row.pending)||0,problems=Number(row.problems)||0;
   d.total+=total;d.delivered+=delivered;d.pendentes+=pending;d.problems+=problems;
   if(!d.activeDates.includes(row.date))d.activeDates.push(row.date);
@@ -30,15 +30,7 @@ function operationDrivers(rows,carrier){
  }
  return [...map.values()].map(d=>({...d,days:d.activeDates.length,sla:d.total?round1(100*d.delivered/d.total):0,needed:operationTarget(d.total,d.delivered),occurrences:{...(d.problems?{'Ocorrências registradas':d.problems}:{}),...(d.pendentes>d.problems?{'Pendente sem baixa':d.pendentes-d.problems}:{})}})).sort((a,b)=>b.pendentes-a.pendentes||a.sla-b.sla||a.name.localeCompare(b.name,'pt-BR'));
 }
-function operationSuggestions(drivers,needed){
- const candidates=drivers.filter(d=>d.total>0&&d.needed>0&&d.pendentes>0).map(d=>({...d,capacity:Math.min(d.needed,d.pendentes)}));
- const capacity=candidates.reduce((n,d)=>n+d.capacity,0),budget=Math.min(needed,capacity);
- const allocations=candidates.map(d=>{const exact=capacity?budget*d.capacity/capacity:0;return {...d,suggested:Math.floor(exact),fraction:exact-Math.floor(exact)};});
- let left=budget-allocations.reduce((n,d)=>n+d.suggested,0);
- const ordered=[...allocations].sort((a,b)=>b.fraction-a.fraction||b.capacity-a.capacity||a.name.localeCompare(b.name,'pt-BR'));
- for(const d of ordered)if(left>0&&d.suggested<d.capacity){d.suggested++;left--;}
- return {drivers:allocations.sort((a,b)=>b.suggested-a.suggested||b.needed-a.needed||b.pendentes-a.pendentes),suggested:budget,unallocated:Math.max(0,needed-budget)};
-}
+
 function buildOperationModel(data,unit,carrier,allowedUnits){
  const allowed=new Set(allowedUnits),all=(data?.rows||[]).filter(r=>allowed.has(r.unit));
  const rows=all.filter(r=>(unit==='all'||r.unit===unit)&&operationCarrierMatches(r.source,carrier));
@@ -46,7 +38,7 @@ function buildOperationModel(data,unit,carrier,allowedUnits){
  const units=(unit==='all'?allowedUnits:[unit]).filter(key=>allowed.has(key)).map(key=>{
   const subset=rows.filter(r=>r.unit===key),value=operationTotals(subset),people=operationDrivers(subset,carrier);
   const clients=['J&T','iMile','Anjun'].filter(source=>subset.some(r=>r.source===source)).map(source=>({source,...operationTotals(subset.filter(r=>r.source===source))}));
-  return {unit:key,...value,clients,drivers:people,...operationSuggestions(people,value.needed)};
+  return {unit:key,...value,clients,drivers:people.filter(d=>d.total>0&&d.needed>0&&d.pendentes>0).sort((a,b)=>b.pendentes-a.pendentes||a.sla-b.sla)};
  });
  return {...totals,drivers,units,activeDrivers:drivers.length,routeTotal:totals.total,routeDelivered:totals.delivered,routePending:totals.pending,received:null};
 }
@@ -58,18 +50,18 @@ function operationModelForCurrentView(){
  return buildOperationModel(OPERATION_CACHE.data,state.unit,state.carrier,window.pllugoSlaScope?.units||['maua','maua2','rbp']);
 }
 function renderOperationUnitCards(model){
- const box=$('#operation-units');if(!box)return;
- box.innerHTML=model.units.map(u=>`<article class="op-unit-card"><button class="op-unit-head" type="button" data-op-unit="${escapeHTML(u.unit)}"><strong>${escapeHTML(unitLabel(u.unit))}</strong><span style="color:${u.hasData?slaCategory(u.sla).color:'var(--gray-400)'}">${u.hasData&&u.total?operationPercentage(u.sla):'—'}<i aria-hidden="true">↗</i></span></button><div class="op-unit-totals"><span>Em rota<strong>${u.hasData?operationNumber(u.total):'—'}</strong></span><span>Entregues<strong>${u.hasData?operationNumber(u.delivered):'—'}</strong></span><span>Para a meta<strong>${u.hasData?operationNumber(u.needed):'—'}</strong></span></div><div class="op-client-list">${u.clients.length?u.clients.map(c=>`<button type="button" class="op-client-row" data-op-unit="${escapeHTML(u.unit)}" data-op-client="${escapeHTML(c.source)}"><span class="op-client-brand">${operationBrand(c.source)}</span><span><small>Em rota</small><b>${operationNumber(c.total)}</b></span><span><small>Entregues</small><b>${operationNumber(c.delivered)}</b></span><strong style="color:${slaCategory(c.sla).color}">${c.total?operationPercentage(c.sla):'—'}</strong></button>`).join(''):'<p class="op-no-data">Nenhum relatório neste período.</p>'}</div></article>`).join('');
+ const box=$('#operation-units');if(!box)return;box.dataset.count=String(model.units.length);box.dataset.clients=model.units.length===1?String(model.units[0].clients.length):'';
+ box.innerHTML=model.units.map(u=>`<article class="op-unit-card"><div class="op-unit-head"><strong>${escapeHTML(unitLabel(u.unit))}</strong><span style="color:${u.hasData?slaCategory(u.sla).color:'var(--gray-400)'}">${u.hasData&&u.total?operationPercentage(u.sla):'—'}</span></div><div class="op-unit-totals"><span>Em rota<strong>${u.hasData?operationNumber(u.total):'—'}</strong></span><span>Entregues<strong>${u.hasData?operationNumber(u.delivered):'—'}</strong></span><span>Para a meta<strong>${u.hasData?operationNumber(u.needed):'—'}</strong></span></div><div class="op-client-list">${u.clients.length?u.clients.map(c=>`<div class="op-client-row"><span class="op-client-brand">${operationBrand(c.source)}</span><span><small>Em rota</small><b>${operationNumber(c.total)}</b></span><span><small>Entregues</small><b>${operationNumber(c.delivered)}</b></span><strong style="color:${slaCategory(c.sla).color}">${c.total?operationPercentage(c.sla):'—'}</strong></div>`).join(''):'<p class="op-no-data">Nenhum relatório neste período.</p>'}</div></article>`).join('');
 }
 function renderOperationPriorities(model){
  const box=$('#operation-priorities');if(!box)return;
- box.innerHTML=model.units.map(u=>`<button type="button" class="op-priority ${u.needed?'attention':'on-target'}" data-op-priority="${escapeHTML(u.unit)}"><span class="op-priority-heading"><strong>${escapeHTML(unitLabel(u.unit))}</strong><span aria-hidden="true">↗</span></span><b>${u.hasData?operationNumber(u.drivers.length):'—'} <small>motorista(s) em atenção</small></b><span class="op-priority-goal">${u.hasData?(u.needed?'<strong>'+operationNumber(u.needed)+'</strong> entregas para a meta de 95%':u.total?'Meta da unidade atingida':'Sem saídas no período'):'Aguardando dados'}</span><span class="op-priority-foot">${u.hasData?'Ver motoristas e sugestões de entrega':'Conferir unidade'}</span></button>`).join('');
+ box.innerHTML=model.units.map(u=>`<button type="button" class="op-priority ${u.needed?'attention':'on-target'}" data-op-priority="${escapeHTML(u.unit)}"><span class="op-priority-heading"><strong>${escapeHTML(unitLabel(u.unit))}</strong><span aria-hidden="true">↗</span></span><b>${u.hasData?operationNumber(u.drivers.length):'—'} <small>motorista(s) em atenção</small></b><span class="op-priority-goal">${u.hasData?(u.needed?'<strong>'+operationNumber(u.needed)+'</strong> entregas para a meta de 95%':u.total?'Meta da unidade atingida':'Sem saídas no período'):'Aguardando dados'}</span><span class="op-priority-foot">${u.hasData?'Ver motoristas em atenção':'Conferir unidade'}</span></button>`).join('');
 }
 function renderOperationDataStatus(error,loading,hasData){
  const banner=$('#data-quality-banner'),title=$('#data-quality-title'),text=$('#data-quality-text'),pill=$('#data-quality-pill');if(!banner)return;
- banner.hidden=false;banner.className='control-status'+(error||!loading&&!hasData?' warn':'');
- title.textContent=error?'Não foi possível consultar a operação':loading&&!hasData?'Consultando a operação…':hasData?'Entregas pela data efetiva':'Sem dados para o período';
- text.textContent=error?(hasData?'Exibindo a última consulta deste período. ':'')+error:hasData?'Inclui entregas de rotas anteriores ao período. iMile segue os totais diários do OFD.':'Escolha outro período ou importe os relatórios da unidade.';
+ banner.hidden=false;banner.dataset.clean=String(!error&&(loading||hasData));banner.className='control-status'+(error||!loading&&!hasData?' warn':'');
+ title.textContent=error?'Não foi possível consultar a operação':loading&&!hasData?'Consultando a operação…':hasData?'':'Sem dados para o período';
+ text.textContent=error?(hasData?'Exibindo a última consulta deste período. ':'')+error:hasData?'':'Escolha outro período ou importe os relatórios da unidade.';
  pill.textContent=error?'REVISAR':loading?'CONSULTANDO':hasData?'CONSULTADO':'SEM DADOS';
  $('#operation-retry').hidden=!error;
 }
@@ -87,7 +79,6 @@ function renderOperationDashboard(force=false){
  $('#day-count').textContent=ready?String(Math.round((Date.parse(range.end)-Date.parse(range.start))/86400000)+1):'—';
  $('#window-info').textContent=range.start===range.end?range.start.slice(5):range.start.slice(5)+' – '+range.end.slice(5);
  renderOperationDataStatus(cache.error,!!cache.pending,hasData);
- $('#operation-scope').textContent=(state.unit==='all'?'Unidades selecionadas':unitLabel(state.unit))+' · '+({pllugo:'Pllugo',jt:'J&T',jt_real:'J&T',imile:'iMile',anjun:'Anjun'})[state.carrier];
  $('#operation-sla').textContent=hasData&&model.total?model.sla.toFixed(1).replace('.',','):'—';
  $('#operation-score').style.color=hasData?slaCategory(model.sla).color:'var(--gray-400)';
  $('#operation-pill').textContent=!hasData?'Aguardando dados':!model.total?'Entregas de rotas anteriores':model.needed?'Abaixo da meta':'Meta atingida';
@@ -103,18 +94,17 @@ function renderOperationDashboard(force=false){
  else $('#driver-body').innerHTML='<tr><td colspan="10" class="op-no-data">'+(cache.error?'Não foi possível carregar os motoristas.':'Consultando os motoristas…')+'</td></tr>';
 }
 function operationPriorityMessage(driver,unit){
- const name=driver.name,unitName=unitLabel(unit.unit);
- return `Olá, ${name}! Acompanhamento ${unitName}: ${operationNumber(driver.delivered)} entregues, ${operationNumber(driver.total)} em rota no período e ${operationNumber(driver.pendentes)} pendentes da rota. Para a sua meta de 95%, faltam ${operationNumber(driver.needed)} entregas. ${unit.needed?'Sugestão para ajudar a unidade a atingir 95%: priorize mais '+operationNumber(driver.suggested)+' entrega(s).':'A unidade já atingiu a meta de volume; vamos acompanhar os pedidos restantes.'}`;
+ return `Olá, ${driver.name}! Acompanhamento ${unitLabel(unit.unit)}: ${operationNumber(driver.delivered)} entregues, ${operationNumber(driver.total)} em rota e ${operationNumber(driver.pendentes)} pendentes. Para a sua meta de 95%, faltam ${operationNumber(driver.needed)} entregas.`;
 }
 function renderOperationPriorityDialog(){
  const unit=OPERATION_MODEL?.units.find(u=>u.unit===OPERATION_PRIORITY_UNIT);if(!unit)return;
  $('#op-priority-title').textContent=unitLabel(unit.unit);
- $('#op-priority-description').textContent=unit.needed?operationNumber(unit.needed)+' entregas para a unidade atingir 95%. Sugestão proporcional ao que falta para cada motorista, limitada aos pedidos pendentes.':'Meta da unidade atingida. A lista mantém os motoristas abaixo da meta individual.';
+ $('#op-priority-description').textContent='Motoristas abaixo da meta de 95%, ordenados pela maior quantidade de pendências.';
  $('#op-priority-totals').innerHTML=[['Em rota',unit.total],['Entregues',unit.delivered],['Para a meta',unit.needed]].map(([label,value])=>`<div><span>${label}</span><strong>${operationNumber(value)}</strong></div>`).join('');
  const search=normalizeDriverName($('#op-priority-search').value||'');
  const drivers=unit.drivers.filter(d=>!search||normalizeDriverName(d.name).includes(search));
- $('#op-priority-drivers').innerHTML=drivers.length?drivers.map(d=>`<article class="op-risk-driver"><div class="op-risk-name"><strong>${escapeHTML(d.name)}</strong><span>${d.carriers.map(operationBrand).join(' ')}</span></div><div class="op-risk-values"><span>Em rota<b>${operationNumber(d.total)}</b></span><span>Entregues<b>${operationNumber(d.delivered)}</b></span><span>Pendentes<b>${operationNumber(d.pendentes)}</b></span><span>Para seus 95%<b>${operationNumber(d.needed)}</b></span></div><div class="op-risk-action"><span>${unit.needed?'Sugestão para a unidade: <strong>+'+operationNumber(d.suggested)+' entrega(s)</strong>':'Siga acompanhando seus pedidos pendentes'}</span><button type="button" data-op-copy="${escapeHTML(encodeURIComponent(d.key))}">Copiar orientação</button></div></article>`).join(''):'<div class="op-priority-empty">'+(search?'Nenhum motorista encontrado.':'Nenhum motorista abaixo da meta com pendência na rota.')+'</div>';
- $('#op-priority-unallocated').textContent=unit.unallocated?operationNumber(unit.unallocated)+' entrega(s) do objetivo ainda não puderam ser distribuídas entre estes motoristas. Confira os demais pedidos e responsáveis.':'';
+ $('#op-priority-drivers').innerHTML=drivers.length?drivers.map(d=>`<article class="op-risk-driver"><div class="op-risk-name"><strong>${escapeHTML(d.name)}</strong><span>${d.carriers.map(operationBrand).join(' ')}</span></div><div class="op-risk-values"><span>Em rota<b>${operationNumber(d.total)}</b></span><span>Entregues<b>${operationNumber(d.delivered)}</b></span><span>Pendentes<b>${operationNumber(d.pendentes)}</b></span><span>Para seus 95%<b>${operationNumber(d.needed)}</b></span></div><div class="op-risk-action"><button type="button" data-op-copy="${escapeHTML(encodeURIComponent(d.key))}">Copiar orientação</button></div></article>`).join(''):'<div class="op-priority-empty">'+(search?'Nenhum motorista encontrado.':'Nenhum motorista abaixo da meta com pendência na rota.')+'</div>';
+ $('#op-priority-unallocated').textContent='';
 }
 function openOperationPriority(unit){
  OPERATION_PRIORITY_UNIT=unit;$('#op-priority-search').value='';renderOperationPriorityDialog();const dialog=$('#operation-priority-modal');if(!dialog.open)dialog.showModal();
@@ -122,7 +112,6 @@ function openOperationPriority(unit){
 if(typeof document!=='undefined'){
  document.addEventListener('click',event=>{
   const priority=event.target.closest('[data-op-priority]');if(priority){openOperationPriority(priority.dataset.opPriority);return;}
-  const scope=event.target.closest('[data-op-unit]');if(scope){state.unit=scope.dataset.opUnit;$('#unit-filter').value=state.unit;if(scope.dataset.opClient){state.carrier=({'J&T':'jt_real',iMile:'imile',Anjun:'anjun'})[scope.dataset.opClient];$$('[data-carrier]').forEach(t=>t.classList.toggle('active',t.dataset.carrier===state.carrier));}refresh();return;}
   const copy=event.target.closest('[data-op-copy]');if(copy){const unit=OPERATION_MODEL?.units.find(u=>u.unit===OPERATION_PRIORITY_UNIT),driver=unit?.drivers.find(d=>d.key===decodeURIComponent(copy.dataset.opCopy));if(!driver)return;navigator.clipboard.writeText(operationPriorityMessage(driver,unit)).then(()=>showToast('Orientação copiada.','Contato com motorista')).catch(()=>showToast('Não foi possível copiar. Tente novamente.','Contato com motorista'));}
  });
  $('#operation-priority-modal')?.addEventListener('click',event=>{if(event.target===event.currentTarget)event.currentTarget.close();});

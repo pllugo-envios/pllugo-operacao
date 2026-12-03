@@ -853,6 +853,7 @@
  .container{max-width:none!important}.topbar{padding-top:8px!important;padding-bottom:8px!important}
  body{min-width:0!important}#pd-root{margin-top:12px!important}
  .filters,.carrier-tabs{position:static!important;top:auto!important;z-index:auto!important}
+ .topbar{display:none!important}.sla-fixed-filters{position:sticky;top:0;z-index:100;background:#fff;border-bottom:1px solid #e7e9ee;box-shadow:0 4px 14px #1c243006}.sla-fixed-filters .filters{padding:10px 0;border:0}.sla-fixed-filters .carrier-tabs{margin:0;padding:6px 18px 0;border-bottom:0;background:#fafafb}.sla-fixed-filters .filters>.container{padding:0 20px}main{padding-top:18px!important}body[data-sla-mode=operacao] #data-quality-banner[data-clean=true]{display:none!important}
  #anjun-awaiting-panel{padding:32px 24px;border:1px solid #cce7d6;border-radius:16px;background:#f8fcfa;margin:12px 0 24px}#anjun-awaiting-panel h2{font-size:20px;margin:18px 0 10px;color:#345846}#anjun-awaiting-panel p{font-size:13px;line-height:1.7;color:#727c76;max-width:540px}
  body.anjun-awaiting main>.container>:not(.mode-tabs):not(.carrier-tabs):not(#data-quality-banner):not(#anjun-awaiting-panel){display:none!important}
  body.anjun-awaiting #data-quality-banner{display:none!important}
@@ -868,7 +869,24 @@
  #robot-panel-body>div{align-items:stretch!important;gap:6px;flex-wrap:nowrap}
  #robot-panel-body>div>div{flex:0 0 auto;min-height:0}#robot-panel-body span{white-space:normal!important;overflow-wrap:anywhere}#robot-panel-body button,#robot-panel-body a{white-space:normal!important;max-width:100%}
  @media(max-width:600px){.topbar-inner{flex-wrap:wrap!important}.topbar-right{flex-wrap:wrap!important}.filters-inner{flex-wrap:wrap!important}.carrier-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}.carrier-tabs .tab{min-width:0;padding:6px 2px}.carrier-tabs .sla-clientbadge{width:100%;max-width:66px;padding:4px}}
- </style></head>
+ </style><style>.driver-only .sla-fixed-filters{display:none}
+.op-priorities-grid{grid-template-columns:repeat(auto-fit,minmax(210px,260px));justify-content:center;gap:12px}
+.op-priority{padding:14px 16px;gap:8px;border-radius:14px}
+.op-priority-heading strong{font-size:12px}.op-priority>b{font-size:22px}.op-priority-goal{font-size:11px}.op-priority-foot{font-size:9px;padding-top:8px}
+.op-unit-head{cursor:default}.op-client-row{cursor:default}.op-client-row:hover{background:transparent}
+.op-units-grid[data-count="1"]{grid-template-columns:minmax(0,920px);justify-content:center}
+.op-units-grid[data-count="1"][data-clients="1"]{grid-template-columns:minmax(0,620px)}
+.op-units-grid[data-count="1"][data-clients="2"]{grid-template-columns:minmax(0,800px)}
+.op-units-grid[data-count="1"] .op-unit-head{justify-content:center;gap:26px;padding-top:20px}
+.op-units-grid[data-count="1"] .op-unit-head>strong{font-size:15px}
+.op-units-grid[data-count="1"] .op-unit-head>span{font-size:28px}
+.op-units-grid[data-count="1"] .op-unit-totals{text-align:center;padding:10px 28px 22px}
+.op-units-grid[data-count="1"] .op-unit-totals strong{font-size:24px}
+.op-units-grid[data-count="1"] .op-client-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:10px;padding:14px;border-top:1px solid #eef0f4;background:#fafbfc}
+.op-units-grid[data-count="1"] .op-client-row{border:1px solid #e9ecf1;border-radius:11px;padding:12px;background:#fff;gap:7px;grid-template-columns:70px repeat(3,minmax(0,1fr));text-align:center}
+.op-risk-action{justify-content:flex-end}#op-priority-unallocated{display:none}
+@media(max-width:640px){.op-priorities-grid{grid-template-columns:repeat(auto-fit,minmax(210px,280px));justify-content:center}.op-units-grid[data-count="1"] .op-unit-head{padding:16px 12px 8px;gap:16px}.op-units-grid[data-count="1"] .op-unit-head>strong{font-size:13px}.op-units-grid[data-count="1"] .op-unit-head>span{font-size:25px}.op-units-grid[data-count="1"] .op-unit-totals{padding:10px 12px 18px}.op-units-grid[data-count="1"] .op-unit-totals strong{font-size:21px}.op-units-grid[data-count="1"] .op-client-list{grid-template-columns:1fr;padding:10px}.sla-fixed-filters .filters>.container{padding:0 14px!important}.sla-fixed-filters .filters-inner{gap:9px}.sla-fixed-filters .filter-spacer{display:none}.sla-fixed-filters .carrier-tabs{padding-right:12px!important;padding-left:12px!important}}
+</style></head>
 <body>
 
 <div id="login-screen">
@@ -1082,7 +1100,6 @@
     </div>
 
     <div class="operation-section" id="operation-section" style="display:none">
-      <div class="op-scope" id="operation-scope">Todas as unidades</div>
       <button type="button" id="operation-retry" class="op-retry" hidden>Tentar consulta novamente</button>
       <div class="hero op-hero">
         <div class="hero-main"><div class="hero-label">SLA Operação · período selecionado</div><div class="hero-sla-number" id="operation-score"><span id="operation-sla">—</span><span class="pct">%</span></div><div class="hero-status-pill" id="operation-pill">Consultando…</div><div class="hero-context" id="operation-score-text">Saídas e entregas registradas no período.</div></div>
@@ -1094,7 +1111,7 @@
         </div>
       </div>
       <div class="executive-kpis op-goals"><div class="exec-kpi"><span>Meta</span><strong>95,0%</strong><small>sobre o volume em rota</small></div><div class="exec-kpi"><span>Gap</span><strong id="operation-gap">—</strong><small>para a meta</small></div><div class="exec-kpi"><span>Para a meta</span><strong id="operation-needed">—</strong><small id="operation-needed-sub">entregas para chegar a 95%</small></div></div>
-      <section class="section op-overview-section"><div class="section-header"><div><div class="section-title">Prioridades do dia</div><div class="section-sub">Abra a unidade para ver os motoristas em atenção e sugestões para atingir a meta.</div></div></div><div class="op-priorities-grid" id="operation-priorities"></div></section>
+      <section class="section op-overview-section"><div class="section-header"><div><div class="section-title">Prioridades do dia</div><div class="section-sub">Abra a unidade para consultar os motoristas em atenção e suas pendências.</div></div></div><div class="op-priorities-grid" id="operation-priorities"></div></section>
       <section class="section op-overview-section"><div class="section-header"><div><div class="section-title">Performance por unidade</div><div class="section-sub">Desempenho de cada cliente dentro da unidade.</div></div></div><div class="op-units-grid" id="operation-units"></div></section>
       <div class="op-drivers-tabs"><h2>Motoristas e ofensores</h2><div class="operation-subtabs"><button class="operation-subtab active" data-op-view="motoristas">Motoristas</button><button class="operation-subtab" data-op-view="ofensores">Ofensores</button></div></div>
     </div>
@@ -1682,7 +1699,15 @@
  const queue=[];let active=0;
  function pump(){while(active<4&&queue.length){active++;queue.shift()()}}
  function request(payload){return ready.then(()=>new Promise(resolve=>{queue.push(()=>{const id=++seq;let settled=false;const finish=value=>{if(settled)return;settled=true;clearTimeout(timer);pending.delete(id);active--;resolve(value);pump()},timer=setTimeout(()=>finish({data:null,error:{message:'O serviço demorou a responder. Tente novamente.'}}),45000);pending.set(id,finish);parent.postMessage({type:'pllugo-sla-request',channel,id,payload},hostOrigin)});pump()}))}
- addEventListener('message',event=>{if(event.source!==parent||event.origin!==hostOrigin||event.data?.channel!==channel)return;const m=event.data;if(m.type==='pllugo-sla-init'){identity=m.user;window.pllugoSlaScope=m.scope||{isAdmin:false,units:[],labels:[]};applyScope();readyResolve();if(typeof selectMode==='function')navigate(m.view)}if(m.type==='pllugo-sla-mobile-closed'){if(typeof refreshRobotPanel==='function')void refreshRobotPanel();if(typeof refreshDashboardFromRobot==='function')void refreshDashboardFromRobot()}if(m.type==='pllugo-sla-result'){pending.get(m.id)?.(m.result);pending.delete(m.id)}if(m.type==='pllugo-sla-navigate')navigate(m.view)});
+ addEventListener('message',event=>{if(event.source!==parent||event.origin!==hostOrigin||event.data?.channel!==channel)return;const m=event.data;if(m.type==='pllugo-sla-init'){identity=m.user;window.pllugoSlaScope=m.scope||{isAdmin:false,units:[],labels:[]};applyScope();mountFixedControls();readyResolve();if(typeof selectMode==='function')navigate(m.view)}if(m.type==='pllugo-sla-motor')document.getElementById('btn-robot')?.click();if(m.type==='pllugo-sla-mobile-closed'){if(typeof refreshRobotPanel==='function')void refreshRobotPanel();if(typeof refreshDashboardFromRobot==='function')void refreshDashboardFromRobot()}if(m.type==='pllugo-sla-result'){pending.get(m.id)?.(m.result);pending.delete(m.id)}if(m.type==='pllugo-sla-navigate')navigate(m.view)});
+ function mountFixedControls(){
+  const filters=document.querySelector('.filters'),clients=document.querySelector('.carrier-tabs');
+  if(filters&&clients&&!document.querySelector('.sla-fixed-filters')){const bar=document.createElement('div');bar.className='sla-fixed-filters';filters.before(bar);bar.append(filters,clients);}
+  const panel=document.getElementById('robot-panel');if(panel&&panel.parentElement!==document.body)document.body.append(panel);
+  if(document.body.dataset.headerBound)return;document.body.dataset.headerBound='true';
+  let last='';const publish=()=>{const badge=document.getElementById('robot-badge'),motor=typeof robotHasAccess!=='undefined'&&robotHasAccess;const data={type:'pllugo-sla-header',channel,text:document.getElementById('last-update')?.textContent||'Carregando…',motor,attention:!!badge&&badge.style.display!=='none',warning:badge?.style.backgroundColor==='rgb(217, 131, 9)',title:badge?.title||'Motor de dados'};const key=JSON.stringify(data);if(key!==last){last=key;parent.postMessage(data,hostOrigin)}};
+  for(const id of ['last-update','robot-badge','robot-menu']){const el=document.getElementById(id);if(el)new MutationObserver(publish).observe(el,{childList:true,subtree:true,attributes:true,characterData:true});}publish();
+ }
  function applyScope(){
   const scope=window.pllugoSlaScope,units=scope.units||[];
   for(const id of ['unit-filter','bm-filter-unit']){const select=document.getElementById?.(id);if(!select)continue;for(const option of [...select.options]){if(option.value==='all'){option.textContent=scope.allUnits?'Todas as unidades':'Unidades permitidas';if(units.length===1)option.remove()}else if(!units.includes(option.value)&&!(scope.isAdmin&&option.value==='none'))option.remove()}select.value=units.length===1?units[0]:'all'}
@@ -3435,7 +3460,7 @@ function unitMapForDay(day) {
   return map;
 }
 
-let state = { mode: 'geral', operationView: 'motoristas', period: 1, customDay: null, customStart: null, customEnd: null, carrier: 'pllugo', unit: 'all', selectedDriver: null, sort: { col: 'sla', dir: 'asc' } };
+let state = { mode: 'geral', operationView: 'motoristas', period: 1, customDay: null, customStart: null, customEnd: null, carrier: 'pllugo', unit: 'all', selectedDriver: null, sort: { col: 'pendentes', dir: 'desc' } };
 // SLA Operação owns its movement model; SLA Geral keeps its existing cohort model.
 let OPERATION_CACHE={key:'',data:null,error:'',pending:null,checked:0};
 let OPERATION_MODEL=null,OPERATION_PRIORITY_UNIT=null;
@@ -3458,8 +3483,8 @@ function operationDrivers(rows,carrier){
  for(const row of rows){
   const name=String(row.driver_name||'').trim();if(!name||name==='Sem motorista identificado'||isInternalDriver(name))continue;
   const canonical=normalizeDriverName(name),key=row.unit+'|'+canonical;
-  let d=map.get(key);if(!d){d={key,unit:row.unit,name:displayDriverName(name),carrier:carrier==='pllugo'?'Pllugo':row.source,carriers:[],total:0,delivered:0,pendentes:0,problems:0,occurrences:{},dailyHistory:[],activeDates:[]};map.set(key,d);}
-  if(!d.carriers.includes(row.source))d.carriers.push(row.source);
+  let d=map.get(key);if(!d){d={key,unit:row.unit,name:displayDriverName(name),carrier:carrier==='pllugo'?'Pllugo':row.source,carriers:[],aliases:[],total:0,delivered:0,pendentes:0,problems:0,occurrences:{},dailyHistory:[],activeDates:[]};map.set(key,d);}
+  if(!d.carriers.includes(row.source))d.carriers.push(row.source);if(!d.aliases.includes(name))d.aliases.push(name);
   const total=Number(row.total)||0,delivered=Number(row.delivered)||0,pending=Number(row.pending)||0,problems=Number(row.problems)||0;
   d.total+=total;d.delivered+=delivered;d.pendentes+=pending;d.problems+=problems;
   if(!d.activeDates.includes(row.date))d.activeDates.push(row.date);
@@ -3468,15 +3493,7 @@ function operationDrivers(rows,carrier){
  }
  return [...map.values()].map(d=>({...d,days:d.activeDates.length,sla:d.total?round1(100*d.delivered/d.total):0,needed:operationTarget(d.total,d.delivered),occurrences:{...(d.problems?{'Ocorrências registradas':d.problems}:{}),...(d.pendentes>d.problems?{'Pendente sem baixa':d.pendentes-d.problems}:{})}})).sort((a,b)=>b.pendentes-a.pendentes||a.sla-b.sla||a.name.localeCompare(b.name,'pt-BR'));
 }
-function operationSuggestions(drivers,needed){
- const candidates=drivers.filter(d=>d.total>0&&d.needed>0&&d.pendentes>0).map(d=>({...d,capacity:Math.min(d.needed,d.pendentes)}));
- const capacity=candidates.reduce((n,d)=>n+d.capacity,0),budget=Math.min(needed,capacity);
- const allocations=candidates.map(d=>{const exact=capacity?budget*d.capacity/capacity:0;return {...d,suggested:Math.floor(exact),fraction:exact-Math.floor(exact)};});
- let left=budget-allocations.reduce((n,d)=>n+d.suggested,0);
- const ordered=[...allocations].sort((a,b)=>b.fraction-a.fraction||b.capacity-a.capacity||a.name.localeCompare(b.name,'pt-BR'));
- for(const d of ordered)if(left>0&&d.suggested<d.capacity){d.suggested++;left--;}
- return {drivers:allocations.sort((a,b)=>b.suggested-a.suggested||b.needed-a.needed||b.pendentes-a.pendentes),suggested:budget,unallocated:Math.max(0,needed-budget)};
-}
+
 function buildOperationModel(data,unit,carrier,allowedUnits){
  const allowed=new Set(allowedUnits),all=(data?.rows||[]).filter(r=>allowed.has(r.unit));
  const rows=all.filter(r=>(unit==='all'||r.unit===unit)&&operationCarrierMatches(r.source,carrier));
@@ -3484,7 +3501,7 @@ function buildOperationModel(data,unit,carrier,allowedUnits){
  const units=(unit==='all'?allowedUnits:[unit]).filter(key=>allowed.has(key)).map(key=>{
   const subset=rows.filter(r=>r.unit===key),value=operationTotals(subset),people=operationDrivers(subset,carrier);
   const clients=['J&T','iMile','Anjun'].filter(source=>subset.some(r=>r.source===source)).map(source=>({source,...operationTotals(subset.filter(r=>r.source===source))}));
-  return {unit:key,...value,clients,drivers:people,...operationSuggestions(people,value.needed)};
+  return {unit:key,...value,clients,drivers:people.filter(d=>d.total>0&&d.needed>0&&d.pendentes>0).sort((a,b)=>b.pendentes-a.pendentes||a.sla-b.sla)};
  });
  return {...totals,drivers,units,activeDrivers:drivers.length,routeTotal:totals.total,routeDelivered:totals.delivered,routePending:totals.pending,received:null};
 }
@@ -3496,18 +3513,18 @@ function operationModelForCurrentView(){
  return buildOperationModel(OPERATION_CACHE.data,state.unit,state.carrier,window.pllugoSlaScope?.units||['maua','maua2','rbp']);
 }
 function renderOperationUnitCards(model){
- const box=$('#operation-units');if(!box)return;
- box.innerHTML=model.units.map(u=>`<article class="op-unit-card"><button class="op-unit-head" type="button" data-op-unit="${escapeHTML(u.unit)}"><strong>${escapeHTML(unitLabel(u.unit))}</strong><span style="color:${u.hasData?slaCategory(u.sla).color:'var(--gray-400)'}">${u.hasData&&u.total?operationPercentage(u.sla):'—'}<i aria-hidden="true">↗</i></span></button><div class="op-unit-totals"><span>Em rota<strong>${u.hasData?operationNumber(u.total):'—'}</strong></span><span>Entregues<strong>${u.hasData?operationNumber(u.delivered):'—'}</strong></span><span>Para a meta<strong>${u.hasData?operationNumber(u.needed):'—'}</strong></span></div><div class="op-client-list">${u.clients.length?u.clients.map(c=>`<button type="button" class="op-client-row" data-op-unit="${escapeHTML(u.unit)}" data-op-client="${escapeHTML(c.source)}"><span class="op-client-brand">${operationBrand(c.source)}</span><span><small>Em rota</small><b>${operationNumber(c.total)}</b></span><span><small>Entregues</small><b>${operationNumber(c.delivered)}</b></span><strong style="color:${slaCategory(c.sla).color}">${c.total?operationPercentage(c.sla):'—'}</strong></button>`).join(''):'<p class="op-no-data">Nenhum relatório neste período.</p>'}</div></article>`).join('');
+ const box=$('#operation-units');if(!box)return;box.dataset.count=String(model.units.length);box.dataset.clients=model.units.length===1?String(model.units[0].clients.length):'';
+ box.innerHTML=model.units.map(u=>`<article class="op-unit-card"><div class="op-unit-head"><strong>${escapeHTML(unitLabel(u.unit))}</strong><span style="color:${u.hasData?slaCategory(u.sla).color:'var(--gray-400)'}">${u.hasData&&u.total?operationPercentage(u.sla):'—'}</span></div><div class="op-unit-totals"><span>Em rota<strong>${u.hasData?operationNumber(u.total):'—'}</strong></span><span>Entregues<strong>${u.hasData?operationNumber(u.delivered):'—'}</strong></span><span>Para a meta<strong>${u.hasData?operationNumber(u.needed):'—'}</strong></span></div><div class="op-client-list">${u.clients.length?u.clients.map(c=>`<div class="op-client-row"><span class="op-client-brand">${operationBrand(c.source)}</span><span><small>Em rota</small><b>${operationNumber(c.total)}</b></span><span><small>Entregues</small><b>${operationNumber(c.delivered)}</b></span><strong style="color:${slaCategory(c.sla).color}">${c.total?operationPercentage(c.sla):'—'}</strong></div>`).join(''):'<p class="op-no-data">Nenhum relatório neste período.</p>'}</div></article>`).join('');
 }
 function renderOperationPriorities(model){
  const box=$('#operation-priorities');if(!box)return;
- box.innerHTML=model.units.map(u=>`<button type="button" class="op-priority ${u.needed?'attention':'on-target'}" data-op-priority="${escapeHTML(u.unit)}"><span class="op-priority-heading"><strong>${escapeHTML(unitLabel(u.unit))}</strong><span aria-hidden="true">↗</span></span><b>${u.hasData?operationNumber(u.drivers.length):'—'} <small>motorista(s) em atenção</small></b><span class="op-priority-goal">${u.hasData?(u.needed?'<strong>'+operationNumber(u.needed)+'</strong> entregas para a meta de 95%':u.total?'Meta da unidade atingida':'Sem saídas no período'):'Aguardando dados'}</span><span class="op-priority-foot">${u.hasData?'Ver motoristas e sugestões de entrega':'Conferir unidade'}</span></button>`).join('');
+ box.innerHTML=model.units.map(u=>`<button type="button" class="op-priority ${u.needed?'attention':'on-target'}" data-op-priority="${escapeHTML(u.unit)}"><span class="op-priority-heading"><strong>${escapeHTML(unitLabel(u.unit))}</strong><span aria-hidden="true">↗</span></span><b>${u.hasData?operationNumber(u.drivers.length):'—'} <small>motorista(s) em atenção</small></b><span class="op-priority-goal">${u.hasData?(u.needed?'<strong>'+operationNumber(u.needed)+'</strong> entregas para a meta de 95%':u.total?'Meta da unidade atingida':'Sem saídas no período'):'Aguardando dados'}</span><span class="op-priority-foot">${u.hasData?'Ver motoristas em atenção':'Conferir unidade'}</span></button>`).join('');
 }
 function renderOperationDataStatus(error,loading,hasData){
  const banner=$('#data-quality-banner'),title=$('#data-quality-title'),text=$('#data-quality-text'),pill=$('#data-quality-pill');if(!banner)return;
- banner.hidden=false;banner.className='control-status'+(error||!loading&&!hasData?' warn':'');
- title.textContent=error?'Não foi possível consultar a operação':loading&&!hasData?'Consultando a operação…':hasData?'Entregas pela data efetiva':'Sem dados para o período';
- text.textContent=error?(hasData?'Exibindo a última consulta deste período. ':'')+error:hasData?'Inclui entregas de rotas anteriores ao período. iMile segue os totais diários do OFD.':'Escolha outro período ou importe os relatórios da unidade.';
+ banner.hidden=false;banner.dataset.clean=String(!error&&(loading||hasData));banner.className='control-status'+(error||!loading&&!hasData?' warn':'');
+ title.textContent=error?'Não foi possível consultar a operação':loading&&!hasData?'Consultando a operação…':hasData?'':'Sem dados para o período';
+ text.textContent=error?(hasData?'Exibindo a última consulta deste período. ':'')+error:hasData?'':'Escolha outro período ou importe os relatórios da unidade.';
  pill.textContent=error?'REVISAR':loading?'CONSULTANDO':hasData?'CONSULTADO':'SEM DADOS';
  $('#operation-retry').hidden=!error;
 }
@@ -3525,7 +3542,6 @@ function renderOperationDashboard(force=false){
  $('#day-count').textContent=ready?String(Math.round((Date.parse(range.end)-Date.parse(range.start))/86400000)+1):'—';
  $('#window-info').textContent=range.start===range.end?range.start.slice(5):range.start.slice(5)+' – '+range.end.slice(5);
  renderOperationDataStatus(cache.error,!!cache.pending,hasData);
- $('#operation-scope').textContent=(state.unit==='all'?'Unidades selecionadas':unitLabel(state.unit))+' · '+({pllugo:'Pllugo',jt:'J&T',jt_real:'J&T',imile:'iMile',anjun:'Anjun'})[state.carrier];
  $('#operation-sla').textContent=hasData&&model.total?model.sla.toFixed(1).replace('.',','):'—';
  $('#operation-score').style.color=hasData?slaCategory(model.sla).color:'var(--gray-400)';
  $('#operation-pill').textContent=!hasData?'Aguardando dados':!model.total?'Entregas de rotas anteriores':model.needed?'Abaixo da meta':'Meta atingida';
@@ -3541,18 +3557,17 @@ function renderOperationDashboard(force=false){
  else $('#driver-body').innerHTML='<tr><td colspan="10" class="op-no-data">'+(cache.error?'Não foi possível carregar os motoristas.':'Consultando os motoristas…')+'</td></tr>';
 }
 function operationPriorityMessage(driver,unit){
- const name=driver.name,unitName=unitLabel(unit.unit);
- return `Olá, ${name}! Acompanhamento ${unitName}: ${operationNumber(driver.delivered)} entregues, ${operationNumber(driver.total)} em rota no período e ${operationNumber(driver.pendentes)} pendentes da rota. Para a sua meta de 95%, faltam ${operationNumber(driver.needed)} entregas. ${unit.needed?'Sugestão para ajudar a unidade a atingir 95%: priorize mais '+operationNumber(driver.suggested)+' entrega(s).':'A unidade já atingiu a meta de volume; vamos acompanhar os pedidos restantes.'}`;
+ return `Olá, ${driver.name}! Acompanhamento ${unitLabel(unit.unit)}: ${operationNumber(driver.delivered)} entregues, ${operationNumber(driver.total)} em rota e ${operationNumber(driver.pendentes)} pendentes. Para a sua meta de 95%, faltam ${operationNumber(driver.needed)} entregas.`;
 }
 function renderOperationPriorityDialog(){
  const unit=OPERATION_MODEL?.units.find(u=>u.unit===OPERATION_PRIORITY_UNIT);if(!unit)return;
  $('#op-priority-title').textContent=unitLabel(unit.unit);
- $('#op-priority-description').textContent=unit.needed?operationNumber(unit.needed)+' entregas para a unidade atingir 95%. Sugestão proporcional ao que falta para cada motorista, limitada aos pedidos pendentes.':'Meta da unidade atingida. A lista mantém os motoristas abaixo da meta individual.';
+ $('#op-priority-description').textContent='Motoristas abaixo da meta de 95%, ordenados pela maior quantidade de pendências.';
  $('#op-priority-totals').innerHTML=[['Em rota',unit.total],['Entregues',unit.delivered],['Para a meta',unit.needed]].map(([label,value])=>`<div><span>${label}</span><strong>${operationNumber(value)}</strong></div>`).join('');
  const search=normalizeDriverName($('#op-priority-search').value||'');
  const drivers=unit.drivers.filter(d=>!search||normalizeDriverName(d.name).includes(search));
- $('#op-priority-drivers').innerHTML=drivers.length?drivers.map(d=>`<article class="op-risk-driver"><div class="op-risk-name"><strong>${escapeHTML(d.name)}</strong><span>${d.carriers.map(operationBrand).join(' ')}</span></div><div class="op-risk-values"><span>Em rota<b>${operationNumber(d.total)}</b></span><span>Entregues<b>${operationNumber(d.delivered)}</b></span><span>Pendentes<b>${operationNumber(d.pendentes)}</b></span><span>Para seus 95%<b>${operationNumber(d.needed)}</b></span></div><div class="op-risk-action"><span>${unit.needed?'Sugestão para a unidade: <strong>+'+operationNumber(d.suggested)+' entrega(s)</strong>':'Siga acompanhando seus pedidos pendentes'}</span><button type="button" data-op-copy="${escapeHTML(encodeURIComponent(d.key))}">Copiar orientação</button></div></article>`).join(''):'<div class="op-priority-empty">'+(search?'Nenhum motorista encontrado.':'Nenhum motorista abaixo da meta com pendência na rota.')+'</div>';
- $('#op-priority-unallocated').textContent=unit.unallocated?operationNumber(unit.unallocated)+' entrega(s) do objetivo ainda não puderam ser distribuídas entre estes motoristas. Confira os demais pedidos e responsáveis.':'';
+ $('#op-priority-drivers').innerHTML=drivers.length?drivers.map(d=>`<article class="op-risk-driver"><div class="op-risk-name"><strong>${escapeHTML(d.name)}</strong><span>${d.carriers.map(operationBrand).join(' ')}</span></div><div class="op-risk-values"><span>Em rota<b>${operationNumber(d.total)}</b></span><span>Entregues<b>${operationNumber(d.delivered)}</b></span><span>Pendentes<b>${operationNumber(d.pendentes)}</b></span><span>Para seus 95%<b>${operationNumber(d.needed)}</b></span></div><div class="op-risk-action"><button type="button" data-op-copy="${escapeHTML(encodeURIComponent(d.key))}">Copiar orientação</button></div></article>`).join(''):'<div class="op-priority-empty">'+(search?'Nenhum motorista encontrado.':'Nenhum motorista abaixo da meta com pendência na rota.')+'</div>';
+ $('#op-priority-unallocated').textContent='';
 }
 function openOperationPriority(unit){
  OPERATION_PRIORITY_UNIT=unit;$('#op-priority-search').value='';renderOperationPriorityDialog();const dialog=$('#operation-priority-modal');if(!dialog.open)dialog.showModal();
@@ -3560,7 +3575,6 @@ function openOperationPriority(unit){
 if(typeof document!=='undefined'){
  document.addEventListener('click',event=>{
   const priority=event.target.closest('[data-op-priority]');if(priority){openOperationPriority(priority.dataset.opPriority);return;}
-  const scope=event.target.closest('[data-op-unit]');if(scope){state.unit=scope.dataset.opUnit;$('#unit-filter').value=state.unit;if(scope.dataset.opClient){state.carrier=({'J&T':'jt_real',iMile:'imile',Anjun:'anjun'})[scope.dataset.opClient];$('[data-carrier]').forEach(t=>t.classList.toggle('active',t.dataset.carrier===state.carrier));}refresh();return;}
   const copy=event.target.closest('[data-op-copy]');if(copy){const unit=OPERATION_MODEL?.units.find(u=>u.unit===OPERATION_PRIORITY_UNIT),driver=unit?.drivers.find(d=>d.key===decodeURIComponent(copy.dataset.opCopy));if(!driver)return;navigator.clipboard.writeText(operationPriorityMessage(driver,unit)).then(()=>showToast('Orientação copiada.','Contato com motorista')).catch(()=>showToast('Não foi possível copiar. Tente novamente.','Contato com motorista'));}
  });
  $('#operation-priority-modal')?.addEventListener('click',event=>{if(event.target===event.currentTarget)event.currentTarget.close();});
@@ -3729,7 +3743,61 @@ const DRIVER_NAME_ALIASES = {
   'samuel tavares silva': 'samuel tavares',
   'taires bispo da silva sousa': 'tamires bispo da silva sousa',
   'grabriella dias teruel silva': 'gabriela dias teruel silva',
-  'tayla bacil mimar vecchi abrao': 'tayla bacil mimar'
+  'tayla bacil mimar vecchi abrao': 'tayla bacil mimar',
+  'alexandrebastosd239':'alexandre bastos',
+  'amandacristinad239':'amanda cristina bulbow',
+  'andrewhenriqued239':'andrew henrique barbosa santos',
+  'barbaraoliveirad239':'barbara stefanye oliveira',
+  'brunomatheusd239':'bruno matheus da silva araujo',
+  'carlosalvesd239':'carlos alves',
+  'christianmartinscascardid239':'christian martins cascardi',
+  'christianpivad239':'christian piva meneses',
+  'clodoaldomarciod239':'clodoaldo marcio da silva',
+  'danielferreirad239':'daniel ferreira de araujo',
+  'danilofreired239':'danilo freire vacco santos',
+  'denismunizbarretod239':'denis muniz barreto',
+  'edilainefernandesd239':'edilaine fernandes',
+  'edisonmarcondesdefariad239':'edison marcondes de faria',
+  'edsonsouzad239':'edson souza pontes',
+  'emersonmarcelod239':'emerson marcelo dos santos',
+  'felipecandidodemellod239':'felipe candido mello',
+  'felipehenriqued239':'felipe henrique rodrigues cardoso',
+  'filipisantosd239':'filipi santos',
+  'flaviosouzad2':'flavio sousa',
+  'gisleineclementinod239':'gisleine clementinho de paula',
+  'guilhermeandraded239':'guilherme andrade',
+  'guilhermefreitasd239':'guilherme rodrigo freitas rocha',
+  'igormendoncad239':'igor mendonca',
+  'ivetemariad239':'ivete maria da silva maria',
+  'jessicaaltevidelucenad239':'jessica altevi de lucena',
+  'josemariod239':'jose mario savero avora',
+  'juansilvad239':'juan silva souza',
+  'kaiquemasleyd239':'kaique masley gusmao vieira',
+  'karyntamaramateusd239':'karyn tamara mateus',
+  'kellycristinad239':'kelly cristina martins bellan',
+  'kelvinfaustinod239':'kelvin faustino santos',
+  'leonardoluizd239':'leonardo luiz pereira',
+  'lisriepedrosod239':'lisrie pedroso',
+  'lucassobreirad239':'lucas sobreira silva',
+  'marad239':'mara aparecida jacintho',
+  'marcoseduardod239':'marcos eduardo da silva',
+  'maristelad239':'maristela francisca da silva',
+  'nathancaued239':'nathan caue de oliveira',
+  'neiderodriguesd239':'neide rodrigues dos anjos chagas',
+  'palomarodriguesd239':'paloma rodrigues duscilino',
+  'rafaeldenisd239':'rafael denis vieira',
+  'ryannvictorarmelinsilvad239':'ryann victor armelin silva',
+  'sidneydossantosprestaluzd239':'sidney dos santos presta luz',
+  'suelenpaeslandimd239':'suelen paes landim',
+  'thalyaalmeidad239':'thalya almeida ribeiro duarte',
+  'thalyaalmeidaribeirod239':'thalya almeida ribeiro duarte',
+  'tiagohenriqued239':'tiago henrique de jesus rodrigues',
+  'valeriaarrudad239':'valeria arruda da silva',
+  'vandaalmeidad239':'vanda almeida',
+  'viniciusfaustinod239':'vinicius faustino santos',
+  'waltersantosd239':'walter dos santos carvalho',
+  'wemersonsantosd239':'wemerson dos santos',
+  'williamalmeidad239':'william almeida silva'
 };
 
 const DRIVER_DISPLAY_NAMES = {
@@ -3765,7 +3833,11 @@ function normalizeDriverName(name) {
 
 function displayDriverName(name) {
   const normalized = normalizeDriverName(name);
-  return DRIVER_DISPLAY_NAMES[normalized] || String(name || '').trim();
+  return DRIVER_DISPLAY_NAMES[normalized] || (/d(?:239|2)$/i.test(String(name||'').trim()) ? normalized.replace(/\b[a-z]/g,c=>c.toUpperCase()) : String(name || '').trim());
+}
+
+function driverSourceKeys(driver) {
+  return [...new Set([driver.name,...(driver.aliases||[])].map(name=>String(name||'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9\s]/g,' ').replace(/\s+/g,' ').toLowerCase()).filter(Boolean))];
 }
 
 function isInternalDriver(name) {
@@ -3833,10 +3905,10 @@ function driversForCarrier(carrier, filtered, opts = {}) {
       for (const d of s.list) {
         if (d.unassigned || d.name === 'Sem entregador atribuído') continue;
         if (!opts.includeInternal && isInternalDriver(d.name)) continue;
-        const k = carrier === 'pllugo' ? normalizeDriverName(d.name) : `${s.carrier}|${d.name}`;
+        const k = carrier === 'pllugo' ? normalizeDriverName(d.name) : `${s.carrier}|${normalizeDriverName(d.name)}`;
         if (!map[k]) {
           map[k] = {
-            name: carrier === 'pllugo' ? displayDriverName(d.name) : d.name,
+            name: displayDriverName(d.name),
             carrier: carrier === 'pllugo' ? 'Pllugo' : s.carrier,
             carriers: [],
             total: 0,
@@ -5723,12 +5795,12 @@ async function loadDriverOrders(d){
   try{
     const refDate = towerReferenceDate();
     const nextDate = addDaysYMD(refDate, 1);
-    const {data:eventData,error:eventError}=await sb.from('order_events').select('order_key,tracking_number,event_type,event_at,problem_reason,unit,source').eq('driver_key',normalizeDriverName(d.name)).gte('event_at',`${refDate}T00:00:00-03:00`).lt('event_at',`${nextDate}T00:00:00-03:00`).limit(300);
+    const {data:eventData,error:eventError}=await sb.from('order_events').select('order_key,tracking_number,event_type,event_at,problem_reason,unit,source').in('driver_key',driverSourceKeys(d)).gte('event_at',`${refDate}T00:00:00-03:00`).lt('event_at',`${nextDate}T00:00:00-03:00`).limit(300);
     if(!eventError){
       const eventRows = ordersFromDriverEvents(eventData || []);
       if(eventRows.length){renderDriverOrdersRows(eventRows, d, 'Pedidos carregados da linha do tempo granular por pedido.');return;}
     }
-    const key=normalizeDriverName(d.name); const {data,error}=await sb.from('operational_orders').select('tracking_number,order_number,operational_status,occurrence_type,ofd_at,delivered_at,unit,source').eq('operational_date',towerReferenceDate()).eq('driver_key',key).limit(100);
+    const key=normalizeDriverName(d.name); const {data,error}=await sb.from('operational_orders').select('tracking_number,order_number,operational_status,occurrence_type,ofd_at,delivered_at,unit,source').eq('operational_date',towerReferenceDate()).in('driver_key',driverSourceKeys(d)).limit(100);
     if(error)throw error; const rows=data||[];
     if(!rows.length){body.innerHTML='<div class="drawer-empty"><strong>Nenhum ID de pedido encontrado para este motorista.</strong><br>A fonte atual pode estar agregada por motorista ou o snapshot foi criado antes desta melhoria. Reimporte o relatório de monitoramento para popular os IDs quando o arquivo tiver pedido/remessa.</div>';return;}
     renderDriverOrdersRows(rows, d, 'Pedidos carregados da tabela operacional granular.');
@@ -5737,7 +5809,7 @@ async function loadDriverOrders(d){
 async function loadDriverInterventions(d){
   const body=$('#app-drawer-body'); if(!sb){body.innerHTML='<div class="drawer-empty">Supabase indisponível neste momento.</div>';return;}
   try{
-    const {data,error}=await sb.from('driver_interventions').select('*').eq('operational_date',towerReferenceDate()).eq('driver_key',normalizeDriverName(d.name)).order('created_at',{ascending:false}).limit(50); if(error)throw error; const rows=data||[];
+    const {data,error}=await sb.from('driver_interventions').select('*').eq('operational_date',towerReferenceDate()).in('driver_key',driverSourceKeys(d)).order('created_at',{ascending:false}).limit(50); if(error)throw error; const rows=data||[];
     if(!rows.length){body.innerHTML='<div class="drawer-empty">Nenhuma intervenção registrada para esta data neste motorista.</div>';return;}
     body.innerHTML=`<div class="drawer-timeline">${rows.map(r=>`<div class="timeline-item"><strong>${r.created_at?new Date(r.created_at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'—'} · ${escapeHTML(r.actor_name_snapshot||'Usuário')}</strong><span>${escapeHTML(r.action_type||r.channel||'Intervenção')} ${r.reason?'· '+escapeHTML(r.reason):''}${r.status?' · '+escapeHTML(r.status):''}</span></div>`).join('')}</div>`;
   }catch(e){body.innerHTML='<div class="drawer-empty"><strong>Histórico de intervenções ainda não está conectado nesta versão.</strong><br>A interface está pronta para a tabela <code>driver_interventions</code>.</div>';}
@@ -5752,7 +5824,7 @@ function openDriverDrawer(d){
 async function openWhatsAppForDriver(d){
   if(!sb){showToast('Supabase indisponível para consultar o cadastro do motorista.','WhatsApp');return;}
   try{
-    const {data,error}=await sb.from('driver_profiles').select('phone_e164,whatsapp_enabled,display_name').eq('driver_key',normalizeDriverName(d.name)).limit(1); if(error)throw error;
+    const {data,error}=await sb.from('driver_profiles').select('phone_e164,whatsapp_enabled,display_name').in('driver_key',driverSourceKeys(d)).limit(1); if(error)throw error;
     const profile=data&&data[0]; if(!profile||!profile.phone_e164){showToast('Telefone ainda não cadastrado para este motorista.','WhatsApp');return;}
     const refDate=towerReferenceDate();
     const refLabel=refDate===saoPauloToday()?'hoje':refDate.split('-').reverse().join('/');
@@ -6045,7 +6117,7 @@ function searchedDrivers(drivers) {
 }
 
 function operationDriverReport() {
-  const filtered=filteredHistory(),drivers=driversForCurrentView(filtered),rows=[...searchedDrivers(drivers)].sort((a,b)=>a.sla-b.sla||b.pendentes-a.pendentes||a.name.localeCompare(b.name,'pt-BR'));
+  const filtered=filteredHistory(),drivers=driversForCurrentView(filtered),rows=[...searchedDrivers(drivers)].sort((a,b)=>b.pendentes-a.pendentes||a.sla-b.sla||a.name.localeCompare(b.name,'pt-BR'));
   if(!rows.length)throw Error('Nenhum motorista encontrado para os filtros selecionados.');
   let end=saoPauloToday(),start=end;
   if(state.period==='custom'){start=state.customStart;end=state.customEnd;}
@@ -6170,7 +6242,8 @@ function selectMode(m) {
   if(m==='torre')void captureTowerSnapshot();
   state.mode = m;
   if (m === 'base') { ensureBaseKnowledge(); if (typeof bmSelectView === 'function') bmSelectView(BM.view); }
-  if (m === 'operacao') { state.operationView = 'motoristas'; state.sort = { col: 'sla', dir: 'asc' }; updateSortIndicators(); }
+  if (m === 'operacao') { state.operationView = 'motoristas'; state.sort = { col: 'pendentes', dir: 'desc' }; updateSortIndicators(); }
+  document.body.dataset.slaMode=m;
   state.selectedDriver = null;
   $$('.mode-tab').forEach(t => t.classList.toggle('active', t.dataset.mode === m));
   $$('.operation-subtab').forEach(t => t.classList.toggle('active', t.dataset.opView === state.operationView));

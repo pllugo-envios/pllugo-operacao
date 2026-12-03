@@ -21,7 +21,7 @@ function wrap(value:string,width:number,size:number,measure:Measure,bold=false){
 export function layoutDriverReportImages(report:SlaDriverReport,measure:Measure){
  const search=report.search?wrap('Busca de motorista: '+report.search,CW,20,measure):[];
  const header=HEAD+(search.length?search.length*25+34:0);
- const sorted=[...report.drivers].sort((a,b)=>a.sla-b.sla||b.pending-a.pending||a.name.localeCompare(b.name,'pt-BR'));
+ const sorted=[...report.drivers].sort((a,b)=>b.pending-a.pending||a.sla-b.sla||a.name.localeCompare(b.name,'pt-BR'));
  const fit=(bodySize:number)=>{
   const clientSize=Math.max(10,bodySize-3),lineHeight=Math.ceil(bodySize*1.15),clientLineHeight=Math.ceil(clientSize*1.15),padding=Math.max(2,Math.round(bodySize*.22));
   const rows=sorted.map((driver,index)=>{const name=wrap(driver.name,widths[1]-24,bodySize,measure,true),client=wrap(driver.client,widths[2]-24,clientSize,measure);return {driver,index,name,client,height:Math.max(lineHeight,Math.max(name.length*lineHeight,client.length*clientLineHeight))+2*padding}});
@@ -57,7 +57,7 @@ export async function createSlaDriverReportImages(input:any,options:{scope:SlaRe
   rect(M,179,CW,2,'#e6e9ef');const s=report.summary,gap=14,large=300,small=(CW-large-4*gap)/4;
    const cards=[{label:'SLA OPERACIONAL',value:s.total?pct(s.sla):'—',width:large,color:s.sla>=95?green:red},{label:'EM ROTA',value:num(s.total),width:small,color:ink},{label:'ENTREGUES',value:num(s.delivered),width:small,color:green},{label:'PENDENTES',value:num(s.pending),width:small,color:amber},{label:'MOTORISTAS',value:num(s.activeDrivers),width:small,color:ink}];let x=M;
   for(const [i,c] of cards.entries()){rect(x,198,c.width,102,i===0?'#fff1f3':'#f4f6f9',12);text(c.label,x+18,214,18,true,muted);const base=i===0?54:44,size=Math.min(base,base*(c.width-36)/Math.max(1,measure(c.value,base,true)));text(c.value,x+18,245,size,true,c.color);x+=c.width+gap;}
-  const details=(report.basis==='movements'?'Entregas pela data da baixa   |   ':s.received==null?'':'Recebidos na base: '+num(s.received)+'   |   ')+report.drivers.length+' motorista(s) no relatório';text(details,M,316,20,false,muted);text('SLA crescente',W-M,316,20,false,muted,'right');
+  const details=(report.basis==='movements'?'Entregas pela data da baixa   |   ':s.received==null?'':'Recebidos na base: '+num(s.received)+'   |   ')+report.drivers.length+' motorista(s) no relatório';text(details,M,316,20,false,muted);text('Pendências: maior para menor',W-M,316,20,false,muted,'right');
   if(layout.search.length){layout.search.forEach((line,i)=>text(line,M,342+i*25,20,false,muted));text('Resumo de SLA referente à operação completa selecionada.',M,342+layout.search.length*25,18,false,muted);}
   let y=layout.header;rect(M,y,CW,TABLE_HEAD,'#edf0f5',8);x=M;
   ['#','Motorista','Cliente','Em rota','Entregues','Pendentes','SLA','Evolução'].forEach((label,i)=>{text(label,i>=3&&i<=6?x+widths[i]-12:x+12,y+13,20,true,'#566071',i>=3&&i<=6?'right':'left');x+=widths[i]});y+=TABLE_HEAD;

@@ -1,13 +1,16 @@
 import {useEffect,useRef,useState} from 'react';
+import {createPortal} from 'react-dom';
+import {Settings2} from 'lucide-react';
 import {asset,api,mobileControlApi} from '../lib/client-api';
 import {forwardMobileControl} from '../lib/mobile-control';
 import {loadCurrentMobileViewer} from '../lib/mobile-viewer-loader';
-import {slaLabel,isSlaView} from '../lib/app-modules';
+import {isSlaView} from '../lib/app-modules';
 import SlaReportViewer from './sla-report-viewer';
 import type {ReportImage} from '../lib/sla-driver-report-image';
 export default function SlaModule({view,onExpired,onNavigate}:{view:string,onExpired:()=>void,onNavigate:(view:string)=>void}){
  const bootDeadline=useRef<ReturnType<typeof setTimeout>|null>(null),frame=useRef<HTMLIFrameElement>(null),current=useRef(view),expired=useRef(onExpired),navigate=useRef(onNavigate),channel=useRef(crypto.randomUUID());
  const [reportImages,setReportImages]=useState<ReportImage[]|null>(null);
+ const [headerStatus,setHeaderStatus]=useState({text:'Carregando…',motor:false,attention:false,warning:false,title:'Motor de dados'});
  const [identity,setIdentity]=useState<any>(null),[html,setHtml]=useState(''),[ready,setReady]=useState(false),[error,setError]=useState(''),[revision,setRevision]=useState(0);
  current.current=view;expired.current=onExpired;navigate.current=onNavigate;
  useEffect(()=>{
@@ -23,6 +26,7 @@ export default function SlaModule({view,onExpired,onNavigate}:{view:string,onExp
   const receive=async(event:MessageEvent)=>{
    const m=event.data;if(event.source!==frame.current?.contentWindow||event.origin!=='null'||m?.channel!==channel.current)return;
    const target=frame.current!.contentWindow!;
+   if(m.type==='pllugo-sla-header'){setHeaderStatus({text:typeof m.text==='string'?m.text.slice(0,100):'Atualizado',motor:m.motor===true,attention:m.attention===true,warning:m.warning===true,title:typeof m.title==='string'?m.title.slice(0,150):'Motor de dados'});return}
    if(m.type==='pllugo-sla-view'){if(isSlaView(m.view)&&m.view!==current.current)navigate.current(m.view);return}
    if(m.type==='pllugo-sla-ready'){target.postMessage({type:'pllugo-sla-init',channel:channel.current,user:identity.user,scope:identity.scope,view:current.current},'*');setReady(true);return}
    if(m.type!=='pllugo-sla-request'||!Number.isSafeInteger(m.id)||active>=8)return;active++;
@@ -68,5 +72,10 @@ export default function SlaModule({view,onExpired,onNavigate}:{view:string,onExp
   addEventListener('message',receive);return()=>{(window as any).PllugoMobileLogin?.close();abort.abort();removeEventListener('message',receive)};
  },[identity]);
  useEffect(()=>{if(ready)frame.current?.contentWindow?.postMessage({type:'pllugo-sla-navigate',channel:channel.current,view},'*')},[view,ready]);
- return <section className="slamodule"><div className="slamodulehead"><div><span className="eyebrow">OPERAÇÃO</span><h1>{slaLabel(view)}</h1></div></div>{error?<div role="alert" className="error">{error}<button onClick={()=>setRevision(n=>n+1)}>Tentar novamente</button></div>:<>{!ready&&<p role="status">Carregando Operação…</p>}{identity&&html&&<iframe ref={frame} key={revision} title="Operação SLA" srcDoc={html} sandbox="allow-scripts allow-forms allow-downloads allow-popups allow-popups-to-escape-sandbox" allow="clipboard-write" referrerPolicy="strict-origin"/>}</>}{reportImages&&<SlaReportViewer images={reportImages} onClose={()=>setReportImages(null)}/>}</section>
+ const headerSlot=document.getElementById('sla-header-tools');
+ return <section className="slamodule">
+ {headerSlot&&createPortal(<div className="slaheadertools"><span className="slaupdated"><i aria-hidden="true"/>{headerStatus.text}</span>{headerStatus.motor&&<button type="button" className="slamotor" aria-label="Motor de dados" title={headerStatus.title} onClick={()=>frame.current?.contentWindow?.postMessage({type:'pllugo-sla-motor',channel:channel.current},'*')}><Settings2 size={16}/>{headerStatus.attention&&<i className={headerStatus.warning?'warning':''}/>}</button>}</div>,headerSlot)}
+ {error?<div role="alert" className="error">{error}<button onClick={()=>setRevision(n=>n+1)}>Tentar novamente</button></div>:<>{!ready&&<p role="status">Carregando Operação…</p>}{identity&&html&&<iframe ref={frame} key={revision} title="Operação SLA" srcDoc={html} sandbox="allow-scripts allow-forms allow-downloads allow-popups allow-popups-to-escape-sandbox" allow="clipboard-write" referrerPolicy="strict-origin"/>}</>}
+ {reportImages&&<SlaReportViewer images={reportImages} onClose={()=>setReportImages(null)}/>}
+ </section>
 }
