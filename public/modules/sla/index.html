@@ -874,6 +874,20 @@ html{scroll-padding-top:calc(var(--sla-fixed-height,140px) + 12px)}
 .op-priorities-grid{grid-template-columns:repeat(auto-fit,minmax(210px,260px));justify-content:center;gap:12px}
 .op-priority{padding:14px 16px;gap:8px;border-radius:14px}
 .op-priority-heading strong{font-size:12px}.op-priority>b{font-size:22px}.op-priority-goal{font-size:11px}.op-priority-foot{font-size:9px;padding-top:8px}
+.op-priorities-grid[data-count="1"]{grid-template-columns:minmax(0,920px)}
+.op-priorities-grid[data-count="1"][data-clients="1"]{grid-template-columns:minmax(0,620px)}
+.op-priorities-grid[data-count="1"][data-clients="2"]{grid-template-columns:minmax(0,800px)}
+.op-priorities-grid[data-count="1"] .op-priority{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"heading heading" "drivers goal" "foot foot";align-items:center;gap:14px 24px;padding:20px 24px;text-align:center}
+.op-priorities-grid[data-count="1"] .op-priority-heading{grid-area:heading;position:relative;justify-content:center;padding:0 24px}
+.op-priorities-grid[data-count="1"] .op-priority-heading strong{font-size:15px}
+.op-priorities-grid[data-count="1"] .op-priority-heading>span{position:absolute;right:0;top:0}
+.op-priorities-grid[data-count="1"] .op-priority>b{grid-area:drivers;font-size:28px}
+.op-priorities-grid[data-count="1"] .op-priority>b small{display:block;font-size:12px;margin-top:4px}
+.op-priorities-grid[data-count="1"] .op-priority-goal{grid-area:goal;display:flex;flex-direction:column;justify-content:center;gap:4px;font-size:12px}
+.op-priorities-grid[data-count="1"] .op-priority-goal strong{font-size:28px;line-height:1.3}
+.op-priorities-grid[data-count="1"] .op-priority-foot{grid-area:foot;font-size:10px;padding-top:10px}
+#operation-priority-modal{position:fixed;inset:0;margin:auto;height:fit-content;overflow-y:auto;overscroll-behavior:contain}
+@media(max-width:640px){.op-priorities-grid[data-count="1"] .op-priority{padding:16px 14px;gap:12px}.op-priorities-grid[data-count="1"] .op-priority-heading strong{font-size:13px}.op-priorities-grid[data-count="1"] .op-priority>b,.op-priorities-grid[data-count="1"] .op-priority-goal strong{font-size:24px}.op-priorities-grid[data-count="1"] .op-priority>b small,.op-priorities-grid[data-count="1"] .op-priority-goal{font-size:10px}}
 .op-unit-head{cursor:default}.op-client-row{cursor:default}.op-client-row:hover{background:transparent}
 .op-units-grid[data-count="1"]{grid-template-columns:minmax(0,920px);justify-content:center}
 .op-units-grid[data-count="1"][data-clients="1"]{grid-template-columns:minmax(0,620px)}
@@ -3544,7 +3558,7 @@ function renderOperationUnitCards(model){
  box.innerHTML=model.units.map(u=>`<article class="op-unit-card"><div class="op-unit-head"><strong>${escapeHTML(unitLabel(u.unit))}</strong><span style="color:${u.hasData?slaCategory(u.sla).color:'var(--gray-400)'}">${u.hasData&&u.total?operationPercentage(u.sla):'—'}</span></div><div class="op-unit-totals"><span>Em rota<strong>${u.hasData?operationNumber(u.total):'—'}</strong></span><span>Entregues<strong>${u.hasData?operationNumber(u.delivered):'—'}</strong></span><span>Para a meta<strong>${u.hasData?operationNumber(u.needed):'—'}</strong></span></div><div class="op-client-list">${u.clients.length?u.clients.map(c=>`<div class="op-client-row"><span class="op-client-brand">${operationBrand(c.source)}</span><span><small>Em rota</small><b>${operationNumber(c.total)}</b></span><span><small>Entregues</small><b>${operationNumber(c.delivered)}</b></span><strong style="color:${slaCategory(c.sla).color}">${c.total?operationPercentage(c.sla):'—'}</strong></div>`).join(''):'<p class="op-no-data">Nenhum relatório neste período.</p>'}</div></article>`).join('');
 }
 function renderOperationPriorities(model){
- const box=$('#operation-priorities');if(!box)return;
+ const box=$('#operation-priorities');if(!box)return;box.dataset.count=String(model.units.length);box.dataset.clients=model.units.length===1?String(model.units[0].clients.length):'';
  box.innerHTML=model.units.map(u=>`<button type="button" class="op-priority ${u.needed?'attention':'on-target'}" data-op-priority="${escapeHTML(u.unit)}"><span class="op-priority-heading"><strong>${escapeHTML(unitLabel(u.unit))}</strong><span aria-hidden="true">↗</span></span><b>${u.hasData?operationNumber(u.drivers.length):'—'} <small>motorista(s) em atenção</small></b><span class="op-priority-goal">${u.hasData?(u.needed?'<strong>'+operationNumber(u.needed)+'</strong> entregas para a meta de 95%':u.total?'Meta da unidade atingida':'Sem saídas no período'):'Aguardando dados'}</span><span class="op-priority-foot">${u.hasData?'Ver motoristas em atenção':'Conferir unidade'}</span></button>`).join('');
 }
 function renderOperationDataStatus(error,loading,hasData){
