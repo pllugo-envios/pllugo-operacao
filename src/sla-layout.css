@@ -1,18 +1,21 @@
 .app.appv7.sla-app{height:100dvh;min-height:0;overflow:hidden}
 .sla-app>.main{height:100%;min-height:0;display:flex;flex-direction:column}
 .sla-app .appheader{position:relative;flex:0 0 auto}
+.sla-app .appheaderrow{height:46px;gap:10px}
+.sla-app .headerbrand img{height:30px;width:98px}
+.sla-app .headeridentity small{margin-top:2px}
 .sla-app .slacontent{flex:1;min-height:0;width:100%;max-width:none!important;padding:0!important;margin:0;display:flex;flex-direction:column;overflow:hidden}
 .sla-app .slacontent>footer{display:none}
 .sla-app .slamodule{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;height:100%}
 .sla-app .slamodule iframe{flex:1;width:100%;height:100%;min-height:0!important;border:0;border-radius:0;background:#fafafb}
 .sla-app .slamodule>p{padding:16px 24px}
-.sla-app .appcontext{gap:14px;width:100%;align-items:center;padding-bottom:10px}
+.sla-app .appcontext{gap:12px;width:100%;align-items:center;padding-bottom:4px}
 .sla-app .appcontext>span{margin-left:auto}
 #sla-header-tools{flex:0 0 auto;min-width:0}
 .slaheadertools{display:flex;align-items:center;gap:9px}
 .appcontext .slaupdated{display:flex;align-items:center;gap:6px;font-size:10px;color:#828997}
 .slaupdated>i{width:6px;height:6px;border-radius:50%;background:#5abf9a;box-shadow:0 0 0 3px #5abf9a18;flex-shrink:0}
-.slaheadertools .slamotor{position:relative;width:31px;height:31px;padding:5px;border:1px solid #e8eaf0;border-radius:9px;background:#fff;color:#69717f}
+.slaheadertools .slamotor{position:relative;width:28px;height:28px;padding:5px;border:1px solid #e8eaf0;border-radius:8px;background:#fff;color:#69717f}
 .slamotor>i{position:absolute;width:7px;height:7px;border-radius:50%;background:#e5484d;top:2px;right:2px;border:1px solid #fff}
 .slamotor>i.warning{background:#d98309}
-@media(max-width:600px){.sla-app .appcontext{flex-wrap:wrap;gap:6px 10px;padding:0 18px 9px}.sla-app .appcontext>strong{font-size:10px}.sla-app .appcontext>span{font-size:8px;max-width:130px}.sla-app #sla-header-tools{margin-left:auto}.appcontext .slaupdated{font-size:8px;gap:5px}.slaheadertools{gap:7px}.slaheadertools .slamotor{width:28px;height:28px}}
+@media(max-width:600px){.sla-app .appheaderrow{height:46px}.sla-app .appcontext{flex-wrap:wrap;gap:4px 8px;padding:0 18px 4px}.sla-app .appcontext>strong{font-size:10px}.sla-app .appcontext>span{font-size:8px;max-width:110px}.sla-app #sla-header-tools{margin-left:auto}.appcontext .slaupdated{font-size:8px;gap:5px}.slaheadertools{gap:7px}}

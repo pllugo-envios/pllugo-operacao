@@ -31,7 +31,7 @@ test('relatório de movimentação preserva entregas de rotas anteriores e pend�
  assert.throws(()=>parseSlaDriverReport({...input,basis:'movements',drivers:[{...row,pendentes:101}]},scope));
 });
 
-test('imagem única inclui todos os motoristas, ajusta a fonte e ordena pendências decrescentes sem alterar os dados',()=>{
+test('imagem única inclui todos os motoristas, ajusta a fonte e ordena SLA crescente sem alterar os dados',()=>{
  const drivers=Array.from({length:151},(_,i)=>({...row,name:'Motorista '+String(i+1).padStart(3,'0')+' - João Antônio da Conceição de Freitas'}));
  const inputReport={...input,drivers,summary:{routeTotal:15100,routeDelivered:12533,routePending:2567,activeDrivers:151,received:16000}},before=structuredClone(inputReport);
  const report=parseSlaDriverReport(inputReport,scope),layout=layoutDriverReportImages(report,(value,size)=>value.length*size*.5);
@@ -40,7 +40,7 @@ test('imagem única inclui todos os motoristas, ajusta a fonte e ordena pendênc
  const searched=layoutDriverReportImages({...report,search:'Motorista com nome composto para testar o filtro'},(value,size)=>value.length*size*.5);assert.ok(searched.header>layout.header);
  const mixed=parseSlaDriverReport({...input,drivers:[{...row,name:'Alto',delivered:99,pendentes:1},{...row,name:'Baixo',delivered:10,pendentes:90},{...row,name:'Médio',delivered:50,pendentes:50}],summary:{routeTotal:300,routeDelivered:159,routePending:141,activeDrivers:3,received:null}},scope);
  const ordered=layoutDriverReportImages(mixed,(value,size)=>value.length*size*.5);assert.deepEqual(ordered.pages[0].rows.map(r=>r.driver.name),['Baixo','Médio','Alto']);
- const byPending=layoutDriverReportImages({...mixed,drivers:[{name:'SLA maior',client:'J&T',total:1000,delivered:900,pending:100,sla:90},{name:'SLA menor',client:'J&T',total:100,delivered:10,pending:90,sla:10}]},(value,size)=>value.length*size*.5);assert.deepEqual(byPending.pages[0].rows.map(r=>r.driver.name),['SLA maior','SLA menor']);
+ const bySla=layoutDriverReportImages({...mixed,drivers:[{name:'SLA maior',client:'J&T',total:1000,delivered:900,pending:100,sla:90},{name:'SLA menor',client:'J&T',total:100,delivered:10,pending:90,sla:10}]},(value,size)=>value.length*size*.5);assert.deepEqual(bySla.pages[0].rows.map(r=>r.driver.name),['SLA menor','SLA maior']);
 
 });
 

@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import ts from 'typescript';
 import {readFile} from 'node:fs/promises';
 const source=await readFile('modules/sla/operation.js','utf8'),tree=ts.createSourceFile('operation.js',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);
-const names=['operationTarget','operationTotals','operationCarrierMatches','operationDrivers','operationSuggestions','buildOperationModel'];
+const names=['operationTarget','operationTotals','operationCarrierMatches','operationDrivers','operationPriorityAllocation','buildOperationModel'];
 const scope={TARGET_SLA:95,round1:n=>Math.round(n*10)/10,normalizeDriverName:s=>s.trim().toLowerCase(),displayDriverName:s=>s.trim(),isInternalDriver:s=>['vanda almeida','rafael romão'].includes(s.trim().toLowerCase())};
 vm.createContext(scope);vm.runInContext(tree.statements.filter(n=>ts.isFunctionDeclaration(n)&&names.includes(n.name?.text)).map(n=>n.getText(tree)).join('\n'),scope);
 const row=(unit,source,driver,total,delivered,pending)=>({unit,source,driver_name:driver,date:'2026-12-02',total,delivered,pending,problems:0});
@@ -14,7 +14,7 @@ test('operação separa unidade e cliente, mantém totais oficiais e remove cont
  assert.equal(model.total,290);assert.equal(model.delivered,221);assert.equal(model.pending,69);assert.equal(model.activeDrivers,2);assert.equal(model.units.length,2);
  assert.equal(model.drivers.filter(d=>d.unit==='maua').length,1);assert.equal(model.drivers.find(d=>d.unit==='maua').total,200);
  assert.equal(model.units.find(u=>u.unit==='maua').clients.length,2);assert.equal(model.units.find(u=>u.unit==='rbp').clients.length,1);
- const rbp=model.units.find(u=>u.unit==='rbp');assert.equal(rbp.needed,35);assert.equal(rbp.drivers.length,1);assert.equal(rbp.drivers[0].name,'Ana');
+ const rbp=model.units.find(u=>u.unit==='rbp');assert.equal(rbp.needed,35);assert.equal(rbp.drivers.length,1);assert.equal(rbp.drivers[0].name,'Ana');assert.equal(rbp.drivers[0].assignedToGoal,30);assert.equal(rbp.unallocated,5);
  const imile=scope.buildOperationModel(data,'maua','imile',['maua','rbp']);assert.equal(imile.total,100);assert.equal(imile.delivered,90);assert.equal(imile.needed,5);
  const restricted=scope.buildOperationModel(data,'all','pllugo',['rbp']);assert.equal(restricted.total,90);assert.ok(restricted.drivers.every(d=>d.unit==='rbp'));
  assert.equal(JSON.stringify(data),before);
@@ -28,6 +28,29 @@ test('prioridades mantêm somente motoristas abaixo da meta e ordenam pelas maio
  const model=scope.buildOperationModel({rows:[row('rbp','Anjun','A',100,80,20),row('rbp','Anjun','B',100,50,50),row('rbp','Anjun','C',20,19,1)]},'rbp','anjun',['rbp']);
  assert.deepEqual(Array.from(model.units[0].drivers,d=>d.name),['B','A']);
  assert.ok(model.units[0].drivers.every(d=>d.needed>0&&d.pendentes>0));
+ assert.equal(model.units[0].needed,60);assert.deepEqual(Array.from(model.units[0].drivers,d=>d.assignedToGoal),[43,17]);assert.equal(model.units[0].unallocated,0);
+});
+test('meta da unidade é rateada pelas pendências, fecha a soma e não altera os dados de origem',()=>{
+ const drivers=[{key:'a',pendentes:300},{key:'b',pendentes:200},{key:'c',pendentes:100}],before=JSON.stringify(drivers);
+ const result=scope.operationPriorityAllocation(drivers,150);
+ assert.deepEqual(Array.from(result.drivers,d=>d.assignedToGoal),[75,50,25]);assert.equal(result.unallocated,0);assert.equal(JSON.stringify(drivers),before);
+ const thirds=scope.operationPriorityAllocation([{key:'c',pendentes:1},{key:'a',pendentes:1},{key:'b',pendentes:1}],2);
+ assert.deepEqual(Array.from(thirds.drivers,d=>[d.key,d.assignedToGoal]),[['c',0],['a',1],['b',1]]);
+ for(const target of [0,1,2,599,600,601,900]){
+  const share=scope.operationPriorityAllocation(drivers,target);
+  assert.equal(share.drivers.reduce((sum,d)=>sum+d.assignedToGoal,0)+share.unallocated,target);
+  assert.ok(share.drivers.every(d=>Number.isInteger(d.assignedToGoal)&&d.assignedToGoal>=0&&d.assignedToGoal<=d.pendentes));
+ }
+ assert.equal(scope.operationPriorityAllocation([],150).unallocated,150);
+});
+test('rateio inteiro permanece proporcional e estável mesmo com empates e volumes diferentes',()=>{
+ for(let n=1;n<=60;n++){
+  const drivers=Array.from({length:n},(_,i)=>({key:'driver-'+String(i).padStart(3,'0'),pendentes:(i*29+n*7)%113}));
+  const capacity=drivers.reduce((sum,d)=>sum+d.pendentes,0),target=Math.floor(capacity*.73);
+  const result=scope.operationPriorityAllocation(drivers,target),reversed=scope.operationPriorityAllocation([...drivers].reverse(),target);
+  assert.equal(result.drivers.reduce((sum,d)=>sum+d.assignedToGoal,0),target);
+  for(const d of result.drivers){assert.ok(Math.abs(d.assignedToGoal-target*d.pendentes/capacity)<1);assert.equal(d.assignedToGoal,reversed.drivers.find(r=>r.key===d.key).assignedToGoal);}
+ }
 });
 test('tela tem duas abas e abre motoristas; metas, prioridades e clientes por unidade preservam a ordem',async()=>{
  const html=await readFile('modules/sla/source.html','utf8');const operation=html.slice(html.indexOf('<div class="operation-section"'),html.indexOf('<div class="section tower-section"'));

@@ -31,6 +31,18 @@ function operationDrivers(rows,carrier){
  return [...map.values()].map(d=>({...d,days:d.activeDates.length,sla:d.total?round1(100*d.delivered/d.total):0,needed:operationTarget(d.total,d.delivered),occurrences:{...(d.problems?{'Ocorrências registradas':d.problems}:{}),...(d.pendentes>d.problems?{'Pendente sem baixa':d.pendentes-d.problems}:{})}})).sort((a,b)=>b.pendentes-a.pendentes||a.sla-b.sla||a.name.localeCompare(b.name,'pt-BR'));
 }
 
+function operationPriorityAllocation(drivers,needed){
+ const target=Math.max(0,Math.ceil(Number(needed)||0));
+ const shares=drivers.map(driver=>({driver,capacity:Math.max(0,Math.floor(Number(driver.pendentes)||0)),assignedToGoal:0,remainder:0}));
+ const capacity=shares.reduce((sum,item)=>sum+item.capacity,0),allocatable=Math.min(target,capacity);
+ if(capacity&&allocatable){
+  for(const item of shares){const quota=allocatable*item.capacity/capacity;item.assignedToGoal=Math.floor(quota);item.remainder=quota-item.assignedToGoal;}
+  let remaining=allocatable-shares.reduce((sum,item)=>sum+item.assignedToGoal,0);
+  const ranked=[...shares].sort((a,b)=>b.remainder-a.remainder||b.capacity-a.capacity||a.driver.key.localeCompare(b.driver.key,'pt-BR'));
+  for(const item of ranked){if(!remaining)break;if(item.assignedToGoal<item.capacity){item.assignedToGoal++;remaining--;}}
+ }
+ return {drivers:shares.map(item=>({...item.driver,assignedToGoal:item.assignedToGoal})),unallocated:target-allocatable};
+}
 function buildOperationModel(data,unit,carrier,allowedUnits){
  const allowed=new Set(allowedUnits),all=(data?.rows||[]).filter(r=>allowed.has(r.unit));
  const rows=all.filter(r=>(unit==='all'||r.unit===unit)&&operationCarrierMatches(r.source,carrier));
@@ -38,7 +50,8 @@ function buildOperationModel(data,unit,carrier,allowedUnits){
  const units=(unit==='all'?allowedUnits:[unit]).filter(key=>allowed.has(key)).map(key=>{
   const subset=rows.filter(r=>r.unit===key),value=operationTotals(subset),people=operationDrivers(subset,carrier);
   const clients=['J&T','iMile','Anjun'].filter(source=>subset.some(r=>r.source===source)).map(source=>({source,...operationTotals(subset.filter(r=>r.source===source))}));
-  return {unit:key,...value,clients,drivers:people.filter(d=>d.total>0&&d.needed>0&&d.pendentes>0).sort((a,b)=>b.pendentes-a.pendentes||a.sla-b.sla)};
+  const priorities=operationPriorityAllocation(people.filter(d=>d.total>0&&d.needed>0&&d.pendentes>0),value.needed);
+  return {unit:key,...value,clients,...priorities};
  });
  return {...totals,drivers,units,activeDrivers:drivers.length,routeTotal:totals.total,routeDelivered:totals.delivered,routePending:totals.pending,received:null};
 }
@@ -94,17 +107,17 @@ function renderOperationDashboard(force=false){
  else $('#driver-body').innerHTML='<tr><td colspan="10" class="op-no-data">'+(cache.error?'Não foi possível carregar os motoristas.':'Consultando os motoristas…')+'</td></tr>';
 }
 function operationPriorityMessage(driver,unit){
- return `Olá, ${driver.name}! Acompanhamento ${unitLabel(unit.unit)}: ${operationNumber(driver.delivered)} entregues, ${operationNumber(driver.total)} em rota e ${operationNumber(driver.pendentes)} pendentes. Para a sua meta de 95%, faltam ${operationNumber(driver.needed)} entregas.`;
+ return `Olá, ${driver.name}! Acompanhamento ${unitLabel(unit.unit)}: ${operationNumber(driver.delivered)} entregues, ${operationNumber(driver.total)} em rota e ${operationNumber(driver.pendentes)} pendentes. ${unit.needed?`Faltam ${operationNumber(unit.needed)} entregas para a unidade atingir 95%. Sua parte dessa meta é de ${operationNumber(driver.assignedToGoal)} entregas, proporcional às suas pendências.`:'A unidade já atingiu a meta de 95%.'}`;
 }
 function renderOperationPriorityDialog(){
  const unit=OPERATION_MODEL?.units.find(u=>u.unit===OPERATION_PRIORITY_UNIT);if(!unit)return;
  $('#op-priority-title').textContent=unitLabel(unit.unit);
- $('#op-priority-description').textContent='Motoristas abaixo da meta de 95%, ordenados pela maior quantidade de pendências.';
+ $('#op-priority-description').textContent='A meta restante da unidade é dividida entre os motoristas em atenção, proporcionalmente às pendências. Quem tem mais pendências participa com mais entregas.';
  $('#op-priority-totals').innerHTML=[['Em rota',unit.total],['Entregues',unit.delivered],['Para a meta',unit.needed]].map(([label,value])=>`<div><span>${label}</span><strong>${operationNumber(value)}</strong></div>`).join('');
  const search=normalizeDriverName($('#op-priority-search').value||'');
  const drivers=unit.drivers.filter(d=>!search||normalizeDriverName(d.name).includes(search));
- $('#op-priority-drivers').innerHTML=drivers.length?drivers.map(d=>`<article class="op-risk-driver"><div class="op-risk-name"><strong>${escapeHTML(d.name)}</strong><span>${d.carriers.map(operationBrand).join(' ')}</span></div><div class="op-risk-values"><span>Em rota<b>${operationNumber(d.total)}</b></span><span>Entregues<b>${operationNumber(d.delivered)}</b></span><span>Pendentes<b>${operationNumber(d.pendentes)}</b></span><span>Para seus 95%<b>${operationNumber(d.needed)}</b></span></div><div class="op-risk-action"><button type="button" data-op-copy="${escapeHTML(encodeURIComponent(d.key))}">Copiar orientação</button></div></article>`).join(''):'<div class="op-priority-empty">'+(search?'Nenhum motorista encontrado.':'Nenhum motorista abaixo da meta com pendência na rota.')+'</div>';
- $('#op-priority-unallocated').textContent='';
+ $('#op-priority-drivers').innerHTML=drivers.length?drivers.map(d=>`<article class="op-risk-driver"><div class="op-risk-name"><strong>${escapeHTML(d.name)}</strong><span>${d.carriers.map(operationBrand).join(' ')}</span></div><div class="op-risk-values"><span>Em rota<b>${operationNumber(d.total)}</b></span><span>Entregues<b>${operationNumber(d.delivered)}</b></span><span>Pendentes<b>${operationNumber(d.pendentes)}</b></span><span>Parte da meta<b>${operationNumber(d.assignedToGoal)}</b></span></div><div class="op-risk-action"><button type="button" data-op-copy="${escapeHTML(encodeURIComponent(d.key))}">Copiar orientação</button></div></article>`).join(''):'<div class="op-priority-empty">'+(search?'Nenhum motorista encontrado.':'Nenhum motorista abaixo da meta com pendência na rota.')+'</div>';
+ $('#op-priority-unallocated').textContent=unit.unallocated?`${operationNumber(unit.unallocated)} entregas da meta excedem as pendências dos motoristas em atenção. Confira as demais rotas e os pedidos sem motorista identificado.`:'';
 }
 function openOperationPriority(unit){
  OPERATION_PRIORITY_UNIT=unit;$('#op-priority-search').value='';renderOperationPriorityDialog();const dialog=$('#operation-priority-modal');if(!dialog.open)dialog.showModal();

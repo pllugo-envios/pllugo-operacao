@@ -5873,7 +5873,7 @@ function searchedDrivers(drivers) {
 }
 
 function operationDriverReport() {
-  const filtered=filteredHistory(),drivers=driversForCurrentView(filtered),rows=[...searchedDrivers(drivers)].sort((a,b)=>b.pendentes-a.pendentes||a.sla-b.sla||a.name.localeCompare(b.name,'pt-BR'));
+  const filtered=filteredHistory(),drivers=driversForCurrentView(filtered),rows=[...searchedDrivers(drivers)].sort((a,b)=>a.sla-b.sla||b.pendentes-a.pendentes||a.name.localeCompare(b.name,'pt-BR'));
   if(!rows.length)throw Error('Nenhum motorista encontrado para os filtros selecionados.');
   let end=saoPauloToday(),start=end;
   if(state.period==='custom'){start=state.customStart;end=state.customEnd;}
