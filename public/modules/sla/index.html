@@ -6697,18 +6697,24 @@ function robotImportInfo(flow) {
   const day = String(flow.last_report_date || '').slice(0, 10);
   const date = /^\d{4}-\d{2}-\d{2}$/.test(day) ? day.split('-').reverse().join('/') : null;
   // Em modo manual, a Anjun exibe a última importação mesmo após uma tentativa antiga de login.
-  const manual = (flow.enabled === false && flow.id === 'anjun-entrada-rbp' || flow.status === 'completed' && String(flow.message || '').startsWith('Importação manual.')) && imported;
+  const local = robotLocalFlow(flow);
+  const manual = !local && (flow.enabled === false && flow.id === 'anjun-entrada-rbp' || flow.status === 'completed' && String(flow.message || '').startsWith('Importação manual.')) && imported;
   return {
     imported: imported ? (manual ? 'Última importação manual: ' : 'Última importação: ') + imported : 'Nenhuma importação confirmada',
     report: date ? 'Dados de ' + date : '',
-    attempt: manual && flow.enabled === false ? 'Atualização automática pausada.' : stamp(flow.started_at) ? 'Última tentativa: ' + stamp(flow.started_at) : '',
+    attempt: local ? 'Automático no Chrome deste computador.' + (stamp(flow.started_at) ? ' Última tentativa: ' + stamp(flow.started_at) : '') : manual && flow.enabled === false ? 'Atualização automática pausada.' : stamp(flow.started_at) ? 'Última tentativa: ' + stamp(flow.started_at) : '',
     manual: manual ? 'Manual · ' + imported : '',
+    local: local ? 'Chrome local' + (imported ? ' · ' + imported : ' · aguardando primeira importação') : '',
   };
 }
 
 function robotImportOverdue(flow, now = Date.now()) {
   const imported = flow.last_import_at ? Date.parse(flow.last_import_at) : NaN;
   return Number.isFinite(imported) && Number.isFinite(now) && now - imported > 60 * 60 * 1000;
+}
+
+function robotLocalFlow(flow) {
+  return flow.schedule?.execution === 'local_chrome' && ['imile-ofd-maua','imile-ofd-rbp','imile-ofd-maua2','anjun-entrada-rbp'].includes(flow.id);
 }
 
 async function refreshRobotPanel() {
@@ -6721,10 +6727,10 @@ async function refreshRobotPanel() {
     const { data, error } = await sb.from('robot_flow_status').select('*').order('system').order('name');
     if (epoch !== robotAccessEpoch || !robotHasAccess) return;
     if (error) throw error;
-    const rows = (data || []).filter(flow => flow.enabled !== false || !!robotImportInfo(flow).manual);
+    const rows = (data || []).filter(flow => flow.enabled !== false || !!robotImportInfo(flow).manual || robotLocalFlow(flow));
     const waiting = f => f.status === 'running' && f.message === 'Aguardando verificação de login.';
     const stale = f => f.status === 'running' && Date.now() - Date.parse(f.started_at) > 1200000;
-    const needsHuman = f => f.enabled !== false && (['needs_attention', 'error'].includes(f.status) || waiting(f) || stale(f) || robotDailyLoginDue(f));
+    const needsHuman = f => (f.enabled !== false || robotLocalFlow(f)) && (['needs_attention', 'error'].includes(f.status) || waiting(f) || stale(f) || robotDailyLoginDue(f));
     const hasFailure = rows.some(needsHuman), overdueCount = rows.filter(f => robotImportOverdue(f)).length;
     badge.style.display = hasFailure || overdueCount ? '' : 'none';
     badge.style.backgroundColor = hasFailure ? '#e5484d' : '#d98309';
@@ -6736,11 +6742,11 @@ async function refreshRobotPanel() {
     body.innerHTML = rows.map(f => {
       const info = robotImportInfo(f);
       const overdue = robotImportOverdue(f);
-      const dotColor = needsHuman(f) ? '#e5484d' : overdue ? '#d98309' : f.enabled !== false && f.status === 'running' ? '#f5a623' : '#30a46c';
+      const dotColor = needsHuman(f) ? '#e5484d' : overdue ? '#d98309' : (f.enabled !== false || info.local) && f.status === 'running' ? '#f5a623' : '#30a46c';
       const warning = overdue ? '<div><span class="robot-import-warning" role="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>Mais de 1h sem atualização</span></div>' : '';
-      const live = f.enabled !== false && f.status === 'running' && !stale(f) ? robotLiveUrl(f.live_view_url) : null;
-      const label = info.manual || (f.message?.startsWith('Acesso validado;') && !robotDailyLoginDue(f) ? 'Acesso validado hoje' : stale(f) ? 'Execução interrompida; aguardando retomada automática' : needsHuman(f) ? (f.error?.startsWith('Execução interrompida') ? 'Tentativa interrompida; retomada automática' : 'Falha na última tentativa') : f.finished_at ? robotTimeAgo(f.finished_at) : f.status === 'running' ? 'Em execução' : 'Nunca rodou');
-      const canStart = f.enabled !== false && robotStartableFlow(f.id) && (robotDailyLoginDue(f) || stale(f) || f.status === 'error' || f.status === 'needs_attention');
+      const live = !info.local && f.enabled !== false && f.status === 'running' && !stale(f) ? robotLiveUrl(f.live_view_url) : null;
+      const label = info.local ? (waiting(f) || f.status === 'needs_attention' ? 'Validar no Chrome do computador local' : needsHuman(f) ? 'Falha na última tentativa local' : f.status === 'running' ? 'Atualizando no Chrome local' : info.local) : info.manual || (f.message?.startsWith('Acesso validado;') && !robotDailyLoginDue(f) ? 'Acesso validado hoje' : stale(f) ? 'Execução interrompida; aguardando retomada automática' : needsHuman(f) ? (f.error?.startsWith('Execução interrompida') ? 'Tentativa interrompida; retomada automática' : 'Falha na última tentativa') : f.finished_at ? robotTimeAgo(f.finished_at) : f.status === 'running' ? 'Em execução' : 'Nunca rodou');
+      const canStart = !info.local && f.enabled !== false && robotStartableFlow(f.id) && (robotDailyLoginDue(f) || stale(f) || f.status === 'error' || f.status === 'needs_attention');
       const rightSide = canStart
         ? `<button type="button" data-robot-login="${escapeHTML(f.id)}" ${robotLoginPending.has(f.id) ? 'disabled' : ''} style="border:0; background:none; font:inherit; font-size:12px; color:var(--pllugo-red); cursor:pointer; margin-left:8px;">${robotLoginPending.has(f.id) ? 'Preparando…' : f.status === 'error' ? 'Tentar atualização' : f.status === 'needs_attention' ? 'Resolver acesso' : 'Validar acesso de hoje'}</button>`
         : live && waiting(f)
