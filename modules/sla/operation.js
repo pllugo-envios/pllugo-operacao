@@ -1,4 +1,17 @@
 // SLA Operação owns its movement model; SLA Geral keeps its existing cohort model.
+const SLA_LOADING_REASONS=new Set();
+let SLA_LOADING_SHOW=null,SLA_LOADING_LONG=null;
+function setSlaLoading(reason,active){
+ if(active)SLA_LOADING_REASONS.add(reason);else SLA_LOADING_REASONS.delete(reason);
+ const overlay=$('#sla-data-loading');if(!overlay)return;
+ const busy=state.mode==='operacao'?SLA_LOADING_REASONS.has('operation'):SLA_LOADING_REASONS.has('history')||SLA_LOADING_REASONS.has('units');
+ document.querySelector('main')?.setAttribute('aria-busy',String(busy));
+ if(!busy){clearTimeout(SLA_LOADING_SHOW);clearTimeout(SLA_LOADING_LONG);SLA_LOADING_SHOW=null;SLA_LOADING_LONG=null;overlay.hidden=true;return;}
+ if(!overlay.hidden||SLA_LOADING_SHOW!==null)return;
+ // Avoid a distracting flash when the period is already in memory.
+ SLA_LOADING_SHOW=setTimeout(()=>{SLA_LOADING_SHOW=null;overlay.hidden=false;$('#sla-loading-detail').textContent='Preparando o período selecionado.';},160);
+ SLA_LOADING_LONG=setTimeout(()=>{$('#sla-loading-detail').textContent='A consulta continua em andamento.';},8000);
+}
 let OPERATION_CACHE={key:'',data:null,error:'',pending:null,checked:0};
 const OPERATION_PERIODS=new Map();
 function clearOperationCache(){OPERATION_PERIODS.clear();OPERATION_CACHE={key:'',data:null,error:'',pending:null,checked:0};}
@@ -98,6 +111,7 @@ function renderOperationDashboard(force=false){
   cache.error='';
   cache.pending=Promise.resolve().then(()=>{if(!sb?.operationSummary)throw Error('Reabra o app para carregar a operação.');return sb.operationSummary(range.start,range.end);}).then(result=>{if(result.error)throw Error(result.error.message||'Consulta indisponível.');if(result.data?.start!==range.start||result.data?.end!==range.end||!Array.isArray(result.data.rows))throw Error('A consulta retornou outro período.');cache.data=result.data;}).catch(error=>{cache.error=error.message||'Atualize para tentar novamente.';}).finally(()=>{cache.pending=null;cache.checked=Date.now();if(OPERATION_CACHE===cache&&state.mode==='operacao')renderOperationDashboard();});
  }
+ setSlaLoading('operation',!!cache.pending);
  OPERATION_MODEL=operationModelForCurrentView();
  const model=OPERATION_MODEL||buildOperationModel({rows:[]},state.unit,state.carrier,window.pllugoSlaScope?.units||['maua','maua2','rbp']);
  const hasData=model.hasData,ready=!!cache.data;

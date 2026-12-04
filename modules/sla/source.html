@@ -905,6 +905,14 @@
   </div>
 </header>
 <div id="import-status-bar"><div id="import-status-text"></div></div>
+<div id="sla-data-loading" class="sla-data-loading" role="status" aria-live="polite" aria-atomic="true" hidden>
+  <div class="sla-loading-card">
+    <img class="sla-loading-brand" src="../../brands/pllugo.png" alt="Pllugo" width="108" height="32">
+    <span class="sla-loading-spinner" aria-hidden="true"></span>
+    <strong>Carregando dados</strong>
+    <span id="sla-loading-detail">Preparando o período selecionado.</span>
+  </div>
+</div>
 
 <div class="filters">
   <div class="container filters-inner">
@@ -2688,6 +2696,7 @@ async function ensureUnitBreakdownForCurrentRange() {
   const token = ++UNIT_BREAKDOWN_TOKEN;
   const summaryOnly = state.mode !== 'torre';
   UNIT_BREAKDOWN_LOADING = true;
+  setSlaLoading('units',true);
   setImportStatus('Carregando detalhe da unidade selecionada...', 'busy');
   try {
     const rows = [];
@@ -2701,6 +2710,7 @@ async function ensureUnitBreakdownForCurrentRange() {
     if (token === UNIT_BREAKDOWN_TOKEN) setImportStatus(`Erro ao carregar detalhe da unidade: ${e.message || e}`, 'err');
   } finally {
     if (token === UNIT_BREAKDOWN_TOKEN) UNIT_BREAKDOWN_LOADING = false;
+    setSlaLoading('units',UNIT_BREAKDOWN_LOADING);
   }
 }
 
@@ -6028,6 +6038,7 @@ function applyModeVisibility() {
 }
 function refresh() {
   if(state.mode==='operacao'){applyModeVisibility();renderOperationDashboard();return;}
+  setSlaLoading('operation',false);
   if($('#operation-priority-modal')?.open)$('#operation-priority-modal').close();
   if (unitBreakdownMissingForCurrentRange().length) ensureUnitBreakdownForCurrentRange();
   const filtered = filteredHistory();
@@ -6220,6 +6231,7 @@ async function loadDashboard() {
     return;
   }
   try {
+    setSlaLoading('history',true);
     setImportStatus('Carregando histórico do Supabase...', 'busy');
     const { history, generated_at } = await fetchHistoryFromSupabase();
     DASH_DATA.history = history;
@@ -6233,6 +6245,8 @@ async function loadDashboard() {
   } catch (e) {
     setImportStatus(`Erro ao carregar do Supabase: ${e.message || e}`, 'err');
     await applyLoadedData();
+  } finally {
+    setSlaLoading('history',false);
   }
 }
 
