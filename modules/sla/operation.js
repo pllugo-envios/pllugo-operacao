@@ -53,7 +53,7 @@ function buildOperationModel(data,unit,carrier,allowedUnits){
   const priorities=operationPriorityAllocation(people.filter(d=>d.total>0&&d.needed>0&&d.pendentes>0),value.needed);
   return {unit:key,...value,clients,...priorities};
  });
- return {...totals,drivers,units,activeDrivers:drivers.length,routeTotal:totals.total,routeDelivered:totals.delivered,routePending:totals.pending,received:null};
+ return {...totals,drivers,units,activeDrivers:new Set(drivers.map(d=>normalizeDriverName(d.name))).size,routeTotal:totals.total,routeDelivered:totals.delivered,routePending:totals.pending,received:null};
 }
 function operationBrand(name){return typeof slaBrand==='function'?slaBrand(name):escapeHTML(name);}
 function operationNumber(value){return fmt(Number(value)||0);}

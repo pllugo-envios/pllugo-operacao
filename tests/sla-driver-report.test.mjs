@@ -40,6 +40,14 @@ test('relatório de movimentação preserva entregas de rotas anteriores e pend�
  assert.throws(()=>parseSlaDriverReport({...input,basis:'movements',drivers:[{...row,pendentes:101}]},scope));
 });
 
+test('JPEG aceita uma pessoa em duas unidades, preserva ambas as linhas e mantém a contagem única de ofensores',()=>{
+ const drivers=[{...row,name:'Diego Almeida · Mauá · Unidade 1',total:100,delivered:70,pendentes:30},{...row,name:'Diego Almeida · Mauá · Unidade 2',total:100,delivered:60,pendentes:40}];
+ const values={...input,unit:'all',carrier:'pllugo',basis:'movements',drivers,summary:{routeTotal:200,routeDelivered:130,routePending:70,activeDrivers:1}};
+ const report=parseSlaDriverReport(values,{isAdmin:true,units:[]});assert.equal(report.people,1);assert.equal(report.summary.activeDrivers,1);assert.equal(report.drivers.length,2);
+ const offenders=parseSlaDriverReport({...values,kind:'offenders'},{isAdmin:true,units:[]});assert.equal(offenders.people,1);assert.equal(offenders.drivers.length,2);
+ assert.throws(()=>parseSlaDriverReport({...values,drivers:[drivers[0],{...drivers[1],name:'Outra pessoa · Mauá · Unidade 2'}]},{isAdmin:true,units:[]}),/Totais da operação/);
+});
+
 test('imagem única inclui todos os motoristas, ajusta a fonte e ordena SLA crescente sem alterar os dados',()=>{
  const drivers=Array.from({length:151},(_,i)=>({...row,name:'Motorista '+String(i+1).padStart(3,'0')+' - João Antônio da Conceição de Freitas'}));
  const inputReport={...input,drivers,summary:{routeTotal:15100,routeDelivered:12533,routePending:2567,activeDrivers:151,received:16000}},before=structuredClone(inputReport);

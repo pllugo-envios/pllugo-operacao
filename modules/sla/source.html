@@ -3490,6 +3490,14 @@ function operationalMetrics(filtered, drivers) {
 }
 
 const DRIVER_NAME_ALIASES = {
+  'gledsonsouzarua': 'gledson souza rua',
+  'christhian piva meneses': 'christian piva meneses',
+  'graciela gomes dos': 'graciela gomes',
+  'larissa rufino costa gandra': 'larissa rufino costa',
+  'tamieres bispo da silva sousa': 'tamires bispo da silva sousa',
+  'emerson marcelo dos santos junior': 'emerson marcelo dos santos',
+  'gustavo pacheco': 'gustavo nunes pacheco',
+  'vagner martins': 'vagner martins pizzico',
   'bruna dos santos nascimento da silva': 'bruna dos santos nascimento',
   'carlos fernando da silva fereira': 'carlos fernando da silva pereira',
   'carlos fernando da silva ferreira': 'carlos fernando da silva pereira',
@@ -3566,6 +3574,13 @@ const DRIVER_NAME_ALIASES = {
 };
 
 const DRIVER_DISPLAY_NAMES = {
+  'gledson souza rua': 'Gledson Souza Rua',
+  'christian piva meneses': 'Christian Piva Meneses',
+  'graciela gomes': 'Graciela Gomes',
+  'larissa rufino costa': 'Larissa Rufino Costa',
+  'emerson marcelo dos santos': 'Emerson Marcelo Dos Santos',
+  'gustavo nunes pacheco': 'Gustavo Nunes Pacheco',
+  'vagner martins pizzico': 'Vagner Martins Pizzico',
   'bruna dos santos nascimento': 'Bruna Dos Santos Nascimento',
   'carlos fernando da silva pereira': 'Carlos Fernando Da Silva Pereira',
   'daniel ferreira de araujo': 'Daniel Ferreira De Araujo',
@@ -5696,14 +5711,14 @@ function renderCharts(agg) {
 
 function renderOfensores(drivers) {
   const ofensores = drivers.filter(d => d.sla < 90 && d.pendentes > 20).map(d=>({...d,impact:d.pendentes})).sort((a,b)=>b.impact-a.impact || a.sla-b.sla);
-  $('#ofensor-count').textContent = ofensores.length;
+  $('#ofensor-count').textContent = new Set(ofensores.map(d=>normalizeDriverName(d.name))).size;
   if (ofensores.length === 0) {
     $('#ofensores-grid').innerHTML = '<div class="empty-state" style="grid-column: 1 / -1;"><div class="empty-state-emoji">✓</div>Nenhum motorista com SLA abaixo de 90% e mais de 20 pedidos pendentes nos filtros selecionados.</div>';
     return;
   }
   $('#ofensores-grid').innerHTML = ofensores.slice(0, 12).map(d => `
     <div class="ofensor">
-      <div class="ofensor-name">${escapeHTML(d.name)}</div>
+      <div class="ofensor-name">${escapeHTML(d.name)}${d.unit?`<small class="driver-unit-label">${escapeHTML(unitLabel(d.unit))}</small>`:''}</div>
       <div class="ofensor-meta"><span class="carrier-tag ${carrierClass(d.carrier)}">${escapeHTML(d.carrier)}</span><span>${fmt(d.pendentes)} pendentes</span></div>
       <div class="ofensor-sla">${fmtPct(d.sla)}</div>
     </div>

@@ -11,7 +11,7 @@ const row=(unit,source,driver,total,delivered,pending)=>({unit,source,driver_nam
 test('operação separa unidade e cliente, mantém totais oficiais e remove contas internas da lista de pessoas',()=>{
  const data={rows:[row('maua','J&T','Ana',100,80,20),row('maua','iMile','ANA',100,90,10),row('rbp','Anjun','Ana',80,50,30),row('rbp','Anjun','Vanda Almeida',10,1,9)]},before=JSON.stringify(data);
  const model=scope.buildOperationModel(data,'all','pllugo',['maua','rbp']);
- assert.equal(model.total,290);assert.equal(model.delivered,221);assert.equal(model.pending,69);assert.equal(model.activeDrivers,2);assert.equal(model.units.length,2);
+ assert.equal(model.total,290);assert.equal(model.delivered,221);assert.equal(model.pending,69);assert.equal(model.activeDrivers,1);assert.equal(model.drivers.length,2);assert.equal(model.units.length,2);
  assert.equal(model.drivers.filter(d=>d.unit==='maua').length,1);assert.equal(model.drivers.find(d=>d.unit==='maua').total,200);
  assert.equal(model.units.find(u=>u.unit==='maua').clients.length,2);assert.equal(model.units.find(u=>u.unit==='rbp').clients.length,1);
  const rbp=model.units.find(u=>u.unit==='rbp');assert.equal(rbp.needed,35);assert.equal(rbp.drivers.length,1);assert.equal(rbp.drivers[0].name,'Ana');assert.equal(rbp.drivers[0].assignedToGoal,30);assert.equal(rbp.unallocated,5);
