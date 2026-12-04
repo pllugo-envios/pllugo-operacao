@@ -11,6 +11,7 @@ const isoDate=(v:any)=>{if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v)||
 const rate=(total:number,delivered:number)=>total?Math.round(1000*delivered/total)/10:0;
 
 export function parseSlaDriverReport(input:any,scope:SlaReportScope){
+ if(input?.kind!==undefined&&!['drivers','offenders'].includes(input.kind))throw Error('Tipo de relatório inválido.');const kind=input?.kind==='offenders'?'offenders':'drivers';
  if(input?.basis!==undefined&&input.basis!=='movements')throw Error('Critério do relatório inválido.');const movement=input?.basis==='movements';
  if(!input||!Object.hasOwn(carriers,input.carrier)||!['all',...Object.keys(units)].includes(input.unit))throw Error('Filtro inválido para o relatório.');
  const allowed=scope?.isAdmin?Object.keys(units):(scope?.units||[]).filter(u=>Object.hasOwn(units,u));
@@ -27,7 +28,8 @@ export function parseSlaDriverReport(input:any,scope:SlaReportScope){
  const s=input.summary;if(!s)throw Error('Resumo da operação indisponível.');
  const total=count(s.routeTotal),delivered=count(s.routeDelivered),pending=count(s.routePending),activeDrivers=count(s.activeDrivers);
  if((movement?pending>total:delivered>total||pending!==total-delivered)||activeDrivers<drivers.length)throw Error('Totais da operação não conferem.');
- return {unit:input.unit as string,unitLabel:input.unit==='all'?(allowed.length===3?'Todas as unidades':allowed.map(u=>units[u]).join(' / ')):units[input.unit],carrier:input.carrier as string,carrierLabel:carriers[input.carrier],basis:movement?'movements':'cohort',start,end,search:text(input.search||'',200),drivers,summary:{total,delivered,pending,activeDrivers,received:s.received==null?null:count(s.received),sla:rate(total,delivered)}};
+ const selected=kind==='offenders'?drivers.filter(d=>d.total>=5&&d.sla<95):drivers;if(!selected.length)throw Error('Nenhum motorista ofensor encontrado nos filtros selecionados.');
+ return {kind,unit:input.unit as string,unitLabel:input.unit==='all'?(allowed.length===3?'Todas as unidades':allowed.map(u=>units[u]).join(' / ')):units[input.unit],carrier:input.carrier as string,carrierLabel:carriers[input.carrier],basis:movement?'movements':'cohort',start,end,search:kind==='offenders'?'':text(input.search||'',200),drivers:selected,summary:{total,delivered,pending,activeDrivers,received:s.received==null?null:count(s.received),sla:rate(total,delivered)}};
 }
 
 export type SlaDriverReport=ReturnType<typeof parseSlaDriverReport>;

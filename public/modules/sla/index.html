@@ -871,6 +871,7 @@
  @media(max-width:600px){.topbar-inner{flex-wrap:wrap!important}.topbar-right{flex-wrap:wrap!important}.filters-inner{flex-wrap:wrap!important}.carrier-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}.carrier-tabs .tab{min-width:0;padding:6px 2px}.carrier-tabs .sla-clientbadge{width:100%;max-width:66px;padding:4px}}
  </style><style>.driver-only .sla-fixed-filters{display:none}
 html{scroll-padding-top:calc(var(--sla-fixed-height,140px) + 12px)}
+.offender-report-tools{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap}
 #operation-priority-modal{position:fixed;inset:0;margin:auto;height:fit-content;overflow-y:auto;overscroll-behavior:contain}
 .op-units-grid{align-items:stretch;grid-auto-rows:1fr}
 .op-unit-card{display:flex;flex-direction:column}
@@ -1534,9 +1535,9 @@ html{scroll-padding-top:calc(var(--sla-fixed-height,140px) + 12px)}
       <div class="section-header">
         <div>
           <div class="section-title">Motoristas ofensores — abaixo da meta</div>
-          <div class="section-sub">Motoristas abaixo de 95%, priorizados por volume de perdas</div>
+          <div class="section-sub">Motoristas abaixo de 95%, priorizados por quantidade de pendências</div>
         </div>
-        <div class="filter-info"><strong id="ofensor-count">0</strong> motoristas</div>
+        <div class="filter-info offender-report-tools"><span><strong id="ofensor-count">0</strong> motoristas</span><button type="button" id="btn-offender-report" class="driver-report-button" aria-label="Baixar relatório de ofensores em imagem" title="Motoristas ofensores em JPEG para WhatsApp">Baixar imagem</button></div>
       </div>
       <div class="ofensores-grid" id="ofensores-grid"></div>
     </div>
@@ -6158,22 +6159,22 @@ function searchedDrivers(drivers) {
   return term ? drivers.filter(d=>d.name.toLowerCase().includes(term)) : drivers;
 }
 
-function operationDriverReport() {
-  const filtered=filteredHistory(),drivers=driversForCurrentView(filtered),rows=[...searchedDrivers(drivers)].sort((a,b)=>a.sla-b.sla||b.pendentes-a.pendentes||a.name.localeCompare(b.name,'pt-BR'));
+function operationDriverReport(kind='drivers') {
+  const filtered=filteredHistory(),drivers=driversForCurrentView(filtered),offenders=kind==='offenders',rows=[...(offenders?drivers.filter(d=>d.sla<TARGET_SLA&&d.total>=5):searchedDrivers(drivers))].sort((a,b)=>(offenders?b.pendentes-a.pendentes||a.sla-b.sla:a.sla-b.sla||b.pendentes-a.pendentes)||a.name.localeCompare(b.name,'pt-BR'));
   if(!rows.length)throw Error('Nenhum motorista encontrado para os filtros selecionados.');
   let end=saoPauloToday(),start=end;
   if(state.period==='custom'){start=state.customStart;end=state.customEnd;}
   else {const date=new Date(end+'T12:00:00Z');date.setUTCDate(date.getUTCDate()-(state.period==='yesterday'?1:Math.max(0,Number(state.period)-1)));start=date.toISOString().slice(0,10);if(state.period==='yesterday')end=start;}
   const model=state.mode==='operacao'&&typeof operationModelForCurrentView==='function'?operationModelForCurrentView():null;
-  return {unit:state.unit,carrier:state.carrier,start,end,basis:model?'movements':undefined,search:($('#driver-search-input')?.value||'').trim(),summary:model||operationalMetrics(filtered,drivers),drivers:rows.map(d=>({name:d.unit&&state.unit==='all'?d.name+' · '+unitLabel(d.unit):d.name,carrier:d.carrier,carriers:d.carriers,total:d.total,delivered:d.delivered,pendentes:d.pendentes}))};
+  return {kind,unit:state.unit,carrier:state.carrier,start,end,basis:model?'movements':undefined,search:offenders?'':($('#driver-search-input')?.value||'').trim(),summary:model||operationalMetrics(filtered,drivers),drivers:rows.map(d=>({name:d.unit&&state.unit==='all'?d.name+' · '+unitLabel(d.unit):d.name,carrier:d.carrier,carriers:d.carriers,total:d.total,delivered:d.delivered,pendentes:d.pendentes}))};
 }
 
 let driverReportExporting=false;
-async function downloadOperationDriverReport() {
+async function downloadOperationDriverReport(kind='drivers') {
   if(driverReportExporting)return;
-  const button=$('#btn-driver-report');
+  const button=$(kind==='offenders'?'#btn-offender-report':'#btn-driver-report');
   try{
-    const report=operationDriverReport();
+    const report=operationDriverReport(kind);
     if(typeof window.pllugoExportDriverReport!=='function')throw Error('Reabra o módulo para carregar o download de relatórios.');
     driverReportExporting=true;button.disabled=true;button.textContent='Gerando imagem…';
     await window.pllugoExportDriverReport(report);
@@ -6346,7 +6347,8 @@ $$('.mode-tab').forEach(t => t.addEventListener('click', () => {
 $$('.operation-subtab').forEach(t => t.addEventListener('click', () => {
   if (t.dataset.opView) selectOperationView(t.dataset.opView);
 }));
-$('#btn-driver-report').addEventListener('click', downloadOperationDriverReport);
+$('#btn-driver-report').addEventListener('click', ()=>downloadOperationDriverReport());
+$('#btn-offender-report').addEventListener('click', ()=>downloadOperationDriverReport('offenders'));
 $$('.period-btn').forEach(b => b.addEventListener('click', () => selectPeriod(b.dataset.period)));
 $('#unit-filter').addEventListener('change', e => {
   state.unit=e.target.value;

@@ -15,6 +15,15 @@ const scope={units:['rbp'],isAdmin:false};
 const row={name:'João da Conceição',carrier:'J&T',carriers:['J&T'],total:100,delivered:83,pendentes:17,days:9,impact:17,status:'Crítico'};
 const input={unit:'rbp',carrier:'jt_real',start:'2026-11-01',end:'2026-11-30',search:'',summary:{routeTotal:100,routeDelivered:83,routePending:17,activeDrivers:1,received:null,sla:99},drivers:[row]};
 
+test('ofensores recalcula elegibilidade, ordena pendências e mantém todos os nomes em imagem única',()=>{
+ const drivers=[{...row,name:'Maior pendência',total:1000,delivered:900,pendentes:100},{...row,name:'Menor SLA',total:100,delivered:20,pendentes:80},{...row,name:'Na meta',delivered:95,pendentes:5},{...row,name:'Pouco volume',total:4,delivered:0,pendentes:4}];
+ const report=parseSlaDriverReport({...input,kind:'offenders',drivers,summary:{routeTotal:1204,routeDelivered:1015,routePending:189,activeDrivers:4,received:null}},scope);
+ assert.equal(report.kind,'offenders');assert.equal(report.drivers.length,2);const layout=layoutDriverReportImages(report,(value,size)=>value.length*size*.5);assert.deepEqual(layout.pages[0].rows.map(r=>r.driver.name),['Maior pendência','Menor SLA']);assert.equal(layout.widths.length,6);assert.equal(layout.widths.reduce((a,b)=>a+b,0),1488);
+ assert.throws(()=>parseSlaDriverReport({...input,kind:'invalid'},scope),/Tipo/);assert.throws(()=>parseSlaDriverReport({...input,kind:'offenders',drivers:[{...row,delivered:95,pendentes:5}]},scope),/Nenhum motorista ofensor/);
+ const many=Array.from({length:40},(_,i)=>({...row,name:'Ofensor '+i})),complete=parseSlaDriverReport({...input,kind:'offenders',drivers:many,summary:{routeTotal:4000,routeDelivered:3320,routePending:680,activeDrivers:40,received:null}},scope);
+ assert.equal(layoutDriverReportImages(complete,(value,size)=>value.length*size*.5).pages[0].rows.length,40);
+});
+
 test('relatório valida unidade e totais, calcula SLA ponderado e projeta somente as colunas solicitadas',()=>{
  const report=parseSlaDriverReport(input,scope);assert.equal(report.unitLabel,'Ribeirão Pires');assert.equal(report.carrierLabel,'J&T');assert.equal(report.summary.sla,83);assert.equal(report.drivers[0].sla,83);
  assert.deepEqual(Object.keys(report.drivers[0]),['name','client','total','delivered','pending','sla']);
@@ -57,4 +66,10 @@ test('download segue busca e período, ordena SLA crescente e exclui contas inte
  fixture.state.period='custom';fixture.state.customStart='2026-11-01';fixture.state.customEnd='2026-11-30';report=fixture.operationDriverReport();assert.equal(report.start,'2026-11-01');
  fixture.state.period=7;report=fixture.operationDriverReport();assert.equal(report.start,'2026-11-25');assert.equal(report.end,'2026-12-01');
  search='Sem resultado';assert.throws(()=>fixture.operationDriverReport(),/Nenhum motorista/);
+});
+
+test('exportação de ofensores usa filtros e todos os elegíveis, sem herdar busca oculta de motoristas',()=>{
+ const drivers=[{...row,name:'Maior pendência',total:1000,delivered:900,pendentes:100},{...row,name:'Menor SLA',delivered:20,pendentes:80},{...row,name:'Na meta',delivered:95,pendentes:5},{...row,name:'Rafael Romão Silva'}];
+ fixture.state.period=1;fixture.filteredHistory=()=>[{date:'2026-12-01',jt:{drivers}}];fixture.$=()=>({value:'Nome invisível nesta aba'});
+ const report=fixture.operationDriverReport('offenders');assert.equal(report.kind,'offenders');assert.equal(report.search,'');assert.deepEqual(Array.from(report.drivers,d=>d.name),['Maior pendência','Menor SLA']);assert.equal(report.unit,'rbp');assert.equal(report.carrier,'jt_real');assert.equal(report.start,'2026-12-01');
 });

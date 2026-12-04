@@ -1,5 +1,6 @@
 .driver-only .sla-fixed-filters{display:none}
 html{scroll-padding-top:calc(var(--sla-fixed-height,140px) + 12px)}
+.offender-report-tools{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap}
 #operation-priority-modal{position:fixed;inset:0;margin:auto;height:fit-content;overflow-y:auto;overscroll-behavior:contain}
 .op-units-grid{align-items:stretch;grid-auto-rows:1fr}
 .op-unit-card{display:flex;flex-direction:column}
