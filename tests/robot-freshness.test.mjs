@@ -6,13 +6,13 @@ import ts from 'typescript';
 const source=await readFile('modules/sla/source.html','utf8');
 const code=[...source.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(m=>m[1]).sort((a,b)=>b.length-a.length)[0];
 const tree=ts.createSourceFile('sla.js',code,ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);
-const names=['robotLocalFlow','robotImportOverdue','robotImportInfo','refreshRobotPanel','robotTimeAgo'];
+const names=['robotLocalFlow','robotLocalRequestActive','robotLocalResolveButton','robotImportOverdue','robotImportInfo','refreshRobotPanel','robotTimeAgo'];
 const functions=tree.statements.filter(n=>ts.isFunctionDeclaration(n)&&names.includes(n.name?.text)).map(n=>n.getText(tree)).join('\n');
 const now=Date.parse('2026-12-02T14:00:00-03:00');
 function harness(rows=[]){
  const body={innerHTML:''},badge={style:{},title:''};let queries=0;
  class Clock extends Date {static now(){return now}}
- const scope={Date:Clock,Intl,Number,NaN,robotHasAccess:true,robotPanelBusy:false,robotAccessEpoch:1,robotLoginPending:new Set(),robotDailyLoginDue:()=>false,robotStartableFlow:()=>false,robotLiveUrl:()=>null,escapeHTML:v=>String(v),$:s=>s==='#robot-panel-body'?body:badge,sb:{from(table){assert.equal(table,'robot_flow_status');queries++;return {select(){return this},order(column){return column==='name'?Promise.resolve({data:rows,error:null}):this}}}}};
+ const scope={Date:Clock,Intl,Number,NaN,robotHasAccess:true,robotPanelBusy:false,robotAccessEpoch:1,robotLoginPending:new Set(),robotDailyLoginDue:()=>false,robotStartableFlow:()=>false,robotLiveUrl:()=>null,escapeHTML:v=>String(v),$:s=>s==='#robot-panel-body'?body:badge,sb:{from(table){queries++;if(table==='robot_local_requests')return{select(){return this},in(){return this},order(){return this},limit:async()=>({data:[],error:null})};assert.equal(table,'robot_flow_status');return {select(){return this},order(column){return column==='name'?Promise.resolve({data:rows,error:null}):this}}}}};
  vm.createContext(scope);vm.runInContext(functions,scope);return {scope,body,badge,queries:()=>queries};
 }
 test('alerta somente após uma hora desde a última importação confirmada',()=>{
@@ -49,6 +49,6 @@ test('Chrome local mantém as quatro fontes visíveis com nuvem desligada, sem r
  const rows=['imile-ofd-maua','imile-ofd-rbp','imile-ofd-maua2','anjun-entrada-rbp'].map(id=>({id,name:id,enabled:false,schedule:{execution:'local_chrome'},status:'completed',message:'Dados importados no dashboard.',last_import_at:new Date(now-60000).toISOString(),last_report_date:'2026-12-02'}));
  const h=harness(rows);h.scope.robotStartableFlow=()=>true;await h.scope.refreshRobotPanel();
  assert.equal((h.body.innerHTML.match(/Chrome local ·/g)||[]).length,4);assert.doesNotMatch(h.body.innerHTML,/Manual ·|Atualização automática pausada|data-robot-login|data-robot-mobile/);
- rows[3].status='needs_attention';await h.scope.refreshRobotPanel();assert.equal(h.badge.style.backgroundColor,'#e5484d');assert.match(h.body.innerHTML,/Validar no Chrome do computador local/);
+ rows[3].status='needs_attention';await h.scope.refreshRobotPanel();assert.equal(h.badge.style.backgroundColor,'#e5484d');assert.match(h.body.innerHTML,/data-robot-local="anjun-entrada-rbp"/);assert.match(h.body.innerHTML,/valide no Chrome para continuar/);
  rows[3].status='running';rows[3].started_at=new Date(now-30000).toISOString();await h.scope.refreshRobotPanel();assert.match(h.body.innerHTML,/Atualizando no Chrome local/);
 });

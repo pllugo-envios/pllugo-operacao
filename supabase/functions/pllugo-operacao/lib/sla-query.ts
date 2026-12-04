@@ -3,10 +3,11 @@
 import type {UnitScope} from './unit-scope.ts';
 import {scopedSlaSource} from './sla-scope.ts';
 import {operationSummarySql} from './sla-operation-query.ts';
-const reads:Record<string,string[]>={public:['sla_days','sla_drivers','tower_snapshots','tower_status','orders','order_events','operational_orders','v_order_current_intelligence','driver_interventions','driver_profiles','robot_flow_status','robot_login_requests'],app:['bases','drivers','announcements','unmatched_aliases','tickets','ticket_events','alerts']};
+const reads:Record<string,string[]>={public:['sla_days','sla_drivers','tower_snapshots','tower_status','orders','order_events','operational_orders','v_order_current_intelligence','driver_interventions','driver_profiles','robot_flow_status','robot_login_requests','robot_local_requests'],app:['bases','drivers','announcements','unmatched_aliases','tickets','ticket_events','alerts']};
 const writes:Record<string,string[]>={sla_days:['upsert'],sla_drivers:['upsert','delete'],tower_snapshots:['upsert'],tower_status:['upsert'],orders:['upsert'],order_events:['upsert'],operational_orders:['upsert'],import_batches:['insert','update'],driver_interventions:['insert']};
 const rpcs:Record<string,{args:Record<string,string>,scalar?:boolean}>={
  'public.is_robot_admin':{args:{},scalar:true},'public.robot_request_jms_login':{args:{target_flow_id:'text'},scalar:true},
+ 'public.robot_request_local_update':{args:{target_flow_id:'text'},scalar:true},
  'app.torre_metrics':{args:{}},'app.create_announcement':{args:{p_titulo:'text',p_corpo:'text',p_base_ids:'uuid[]',p_driver_ids:'uuid[]',p_prioridade:'text',p_expires_at:'timestamptz'},scalar:true},
  'app.announcement_read_status':{args:{p_announcement_id:'uuid'}},'app.link_alias':{args:{p_unmatched_id:'uuid',p_driver_id:'uuid'},scalar:true},'app.staff_respond_ticket':{args:{p_ticket_id:'uuid',p_mensagem:'text',p_novo_status:'text'},scalar:true}
 };
@@ -21,7 +22,7 @@ export function compileSlaQuery(q:any,scope?:UnitScope){
    if(q.rpc==='is_robot_admin'&&q.schema==='public')return {text:'SELECT false AS value',values,scalar:true,single:null,requiresRobot:false};
    if(q.rpc||q.schema!=='public'||(q.op&&q.op!=='select'))return fail();
  }
- if(q.rpc){const spec=rpcs[q.schema+'.'+q.rpc];if(!spec||!q.args||Array.isArray(q.args)||Object.keys(q.args).length>8)return fail();const args=Object.entries(q.args).map(([name,value])=>{const type=spec.args[name];if(!type)return fail();if(type==='uuid[]'){if(!Array.isArray(value)||value.length>100||value.some(v=>typeof v!=='string'||!/^[a-f0-9-]{36}$/i.test(v)))return fail();return ident(name)+' => ARRAY['+value.map(v=>param(v)+'::uuid').join(',')+']::uuid[]'}return ident(name)+' => '+param(value)+'::'+type});return {text:`SELECT ${spec.scalar?'':'* FROM '}${ident(q.schema)}.${ident(q.rpc)}(${args.join(',')})${spec.scalar?' AS value':''}`,values,scalar:!!spec.scalar,single:null,requiresRobot:q.rpc==='robot_request_jms_login'};}
+ if(q.rpc){const spec=rpcs[q.schema+'.'+q.rpc];if(!spec||!q.args||Array.isArray(q.args)||Object.keys(q.args).length>8)return fail();const args=Object.entries(q.args).map(([name,value])=>{const type=spec.args[name];if(!type)return fail();if(type==='uuid[]'){if(!Array.isArray(value)||value.length>100||value.some(v=>typeof v!=='string'||!/^[a-f0-9-]{36}$/i.test(v)))return fail();return ident(name)+' => ARRAY['+value.map(v=>param(v)+'::uuid').join(',')+']::uuid[]'}return ident(name)+' => '+param(value)+'::'+type});return {text:`SELECT ${spec.scalar?'':'* FROM '}${ident(q.schema)}.${ident(q.rpc)}(${args.join(',')})${spec.scalar?' AS value':''}`,values,scalar:!!spec.scalar,single:null,requiresRobot:['robot_request_jms_login','robot_request_local_update'].includes(q.rpc)};}
  const op=q.op||'select',table=ident(q.schema)+'.'+ident(q.table),alias='t';
  if(op==='select'?!reads[q.schema]?.includes(q.table):q.schema!=='public'||!writes[q.table]?.includes(op))return fail();
  if(q.summary==='operation'){
