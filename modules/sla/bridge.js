@@ -24,6 +24,7 @@
  class Query {
   constructor(schema,table){this.q={schema,table,op:'select',columns:'*',filters:[],orders:[],limit:1000,offset:0}}
   select(columns='*'){this.q.columns=columns;this.q.returning=true;return this}
+  summary(kind){this.q.summary=kind;return this}
   range(from,to){this.q.offset=from;this.q.limit=to-from+1;return this}
   limit(limit){this.q.limit=limit;return this}
   order(column,options={}){this.q.orders.push({column,...options});return this}

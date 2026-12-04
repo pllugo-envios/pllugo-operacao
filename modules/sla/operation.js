@@ -1,5 +1,14 @@
 // SLA Operação owns its movement model; SLA Geral keeps its existing cohort model.
 let OPERATION_CACHE={key:'',data:null,error:'',pending:null,checked:0};
+const OPERATION_PERIODS=new Map();
+function clearOperationCache(){OPERATION_PERIODS.clear();OPERATION_CACHE={key:'',data:null,error:'',pending:null,checked:0};}
+function operationPeriodCache(key){
+ let cache=OPERATION_PERIODS.get(key);
+ if(!cache){cache={key,data:null,error:'',pending:null,checked:0};OPERATION_PERIODS.set(key,cache);}
+ else {OPERATION_PERIODS.delete(key);OPERATION_PERIODS.set(key,cache);}
+ while(OPERATION_PERIODS.size>8)OPERATION_PERIODS.delete(OPERATION_PERIODS.keys().next().value);
+ return cache;
+}
 let OPERATION_MODEL=null,OPERATION_PRIORITY_UNIT=null;
 function operationRange(){
  let end=saoPauloToday(),start=end;
@@ -83,7 +92,7 @@ function renderOperationDataStatus(error,loading,hasData){
 }
 function renderOperationDashboard(force=false){
  const range=operationRange(),key=range.start+'|'+range.end;
- if(OPERATION_CACHE.key!==key)OPERATION_CACHE={key,data:null,error:'',pending:null,checked:0};
+ if(OPERATION_CACHE.key!==key)OPERATION_CACHE=operationPeriodCache(key);
  const cache=OPERATION_CACHE;
  if(!cache.pending&&(force||!cache.data&&!cache.error||Date.now()-cache.checked>60000)){
   cache.error='';

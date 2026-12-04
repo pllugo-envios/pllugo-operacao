@@ -17,7 +17,7 @@ test('unit SQL isolates raw rows, totals, drivers with the same name, snapshots 
  CREATE TABLE sla_drivers(date date,source text,driver_name text,total int,delivered int,pendentes int,problems int,sla numeric,occurrences jsonb,driver_id uuid,updated_at timestamptz);
  CREATE TABLE orders(id text,unit text);CREATE TABLE order_events(id text,unit text);CREATE TABLE operational_orders(id text,unit text);CREATE VIEW v_order_current_intelligence AS SELECT * FROM orders;
  CREATE TABLE tower_snapshots(date date,stamp text,drivers jsonb,created_at timestamptz);CREATE TABLE tower_status(date date,status jsonb,updated_at timestamptz);`);
- const unit=(total,delivered,secret)=>({total,entregues:delivered,pendentes:total-delivered,problematicos:0,sla_sameday:50,desconsiderados:1,desconsiderados_pedidos:[secret],drivers:[{name:'Same driver',total,delivered,pendentes:total-delivered,problems:0,occurrences:{[secret]:1}}]});
+ const unit=(total,delivered,secret)=>({total,entregues:delivered,pendentes:total-delivered,problematicos:0,sla_sameday:50,desconsiderados:1,desconsiderados_pedidos:[secret],drivers:[{name:'Same driver',total,delivered,pendentes:total-delivered,problems:0,occurrences:{[secret]:1},orders:[{pedido:secret,status:'Saiu em rota'}]}]});
  await db.query(`INSERT INTO sla_days VALUES('2026-11-05','jt',999,999,0,0,100,100,3,'["GLOBAL SECRET"]',$1,now())`,[JSON.stringify({maua:unit(10,7,'MAU'),maua2:unit(20,11,'MAU2'),rbp:unit(30,21,'RBP')})]);
  for(const table of ['orders','order_events','operational_orders'])await db.exec(`INSERT INTO ${table} VALUES('M','maua'),('M2','maua2'),('R','rbp'),('UNKNOWN',null)`);
  await db.query(`INSERT INTO tower_snapshots VALUES('2026-11-05','14:00',$1,now())`,[JSON.stringify([{name:'M',unit:'maua'},{name:'M2',unit:'maua2'},{name:'R',unit:'rbp'},{name:'UNKNOWN'}])]);
@@ -33,6 +33,14 @@ test('unit SQL isolates raw rows, totals, drivers with the same name, snapshots 
  }
  const lightweight=await run('sla_days',scoped(UNIT_LABELS[0]),{summary:'monthly'});assert.deepEqual(lightweight[0].by_unit,{maua:{total:10,entregues:7}});assert.ok(!JSON.stringify(lightweight).includes('Same driver'));assert.equal(lightweight[0].total,10);
  const adminLight=await run('sla_days',unitScope({role:'Administrador',units:[]}),{summary:'monthly'});assert.deepEqual(Object.keys(adminLight[0].by_unit),['rbp','maua','maua2']);
+ // Dashboard projection keeps all metrics and driver metadata, dropping only
+ // the heavy per-order payload. Scoped managers must still see only their unit.
+ for(const scope of [scoped(UNIT_LABELS[0]),scoped(UNIT_LABELS[2]),unitScope({role:'Administrador',units:[]})]){
+  const raw=(await run('sla_days',scope))[0],compact=(await run('sla_days',scope,{summary:'dashboard'}))[0];
+  const expected=structuredClone(raw);for(const data of Object.values(expected.by_unit))for(const driver of data.drivers)delete driver.orders;
+  assert.deepEqual(compact,expected);assert.ok(!JSON.stringify(compact).includes('Saiu em rota'));
+  assert.ok((await run('sla_days',scope))[0].by_unit[Object.keys(raw.by_unit)[0]].drivers[0].orders.length,'Read projection never mutates stored snapshots.');
+ }
  const multi=scoped(UNIT_LABELS[0],UNIT_LABELS[2]);assert.equal((await run('sla_days',multi))[0].total,40);assert.equal((await run('sla_drivers',multi)).reduce((sum,d)=>sum+d.total,0),40);
  assert.equal((await run('sla_days',scoped(...UNIT_LABELS)))[0].total,60);
  assert.equal((await run('sla_days',unitScope({role:'Administrador',units:[]})))[0].total,999);

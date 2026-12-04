@@ -1749,6 +1749,7 @@ html{scroll-padding-top:calc(var(--sla-fixed-height,140px) + 12px)}
  class Query {
   constructor(schema,table){this.q={schema,table,op:'select',columns:'*',filters:[],orders:[],limit:1000,offset:0}}
   select(columns='*'){this.q.columns=columns;this.q.returning=true;return this}
+  summary(kind){this.q.summary=kind;return this}
   range(from,to){this.q.offset=from;this.q.limit=to-from+1;return this}
   limit(limit){this.q.limit=limit;return this}
   order(column,options={}){this.q.orders.push({column,...options});return this}
@@ -2793,7 +2794,7 @@ async function fetchHistoryFromSupabase() {
   return { history, generated_at: latestUpdate };
 }
 
-function mergeUnitBreakdownRows(rows) {
+function mergeUnitBreakdownRows(rows, summaryOnly = false) {
   if (!Array.isArray(rows) || !rows.length) return false;
   const byDate = new Map(DASH_DATA.history.map(day => [day.date, day]));
   let changed = false;
@@ -2802,6 +2803,7 @@ function mergeUnitBreakdownRows(rows) {
     if (!day || !row.source || !day[row.source] || !row.by_unit) continue;
     const src = day[row.source];
     src.by_unit = row.by_unit;
+    src._unitSummary = summaryOnly;
     const unitSummary = summarizeUnits(src.by_unit);
     src.recebidos = unitSummary.recebidos;
     src.rota_total = unitSummary.rota_total;
@@ -2819,7 +2821,7 @@ function unitBreakdownMissingForCurrentRange() {
   if (!state || !state.unit) return [];
   return DASH_DATA.history
     .filter(day => dateInRange(day.date))
-    .filter(day => ['jt', 'imile', 'jt_real', 'anjun'].some(src => day[src] && !day[src].by_unit))
+    .filter(day => ['jt', 'imile', 'jt_real', 'anjun'].some(src => day[src] && (!day[src].by_unit || state.mode === 'torre' && day[src]._unitSummary)))
     .map(day => day.date);
 }
 async function ensureUnitBreakdownForCurrentRange() {
@@ -2827,14 +2829,15 @@ async function ensureUnitBreakdownForCurrentRange() {
   const dates = [...new Set(unitBreakdownMissingForCurrentRange())].sort();
   if (!dates.length) return;
   const token = ++UNIT_BREAKDOWN_TOKEN;
+  const summaryOnly = state.mode !== 'torre';
   UNIT_BREAKDOWN_LOADING = true;
   setImportStatus('Carregando detalhe da unidade selecionada...', 'busy');
   try {
     const rows = [];
     for (const part of chunkArray(dates, 20)) {
-      rows.push(...await fetchAllRows('sla_days', q => q.in('date', part).order('date', { ascending: true }), SLA_UNIT_SELECT));
+      rows.push(...await fetchAllRows('sla_days', q => {q=q.in('date', part).order('date', { ascending: true });return summaryOnly?q.summary('dashboard'):q}, SLA_UNIT_SELECT));
     }
-    if (token === UNIT_BREAKDOWN_TOKEN && mergeUnitBreakdownRows(rows)) refresh();
+    if (token === UNIT_BREAKDOWN_TOKEN && mergeUnitBreakdownRows(rows, summaryOnly)) refresh();
     if (token === UNIT_BREAKDOWN_TOKEN) $('#import-status-bar').className = '';
   } catch (e) {
     console.error('Falha ao carregar detalhe por unidade:', e);
@@ -3494,6 +3497,15 @@ function unitMapForDay(day) {
 let state = { mode: 'geral', operationView: 'motoristas', period: 1, customDay: null, customStart: null, customEnd: null, carrier: 'pllugo', unit: 'all', selectedDriver: null, sort: { col: 'pendentes', dir: 'desc' } };
 // SLA Operação owns its movement model; SLA Geral keeps its existing cohort model.
 let OPERATION_CACHE={key:'',data:null,error:'',pending:null,checked:0};
+const OPERATION_PERIODS=new Map();
+function clearOperationCache(){OPERATION_PERIODS.clear();OPERATION_CACHE={key:'',data:null,error:'',pending:null,checked:0};}
+function operationPeriodCache(key){
+ let cache=OPERATION_PERIODS.get(key);
+ if(!cache){cache={key,data:null,error:'',pending:null,checked:0};OPERATION_PERIODS.set(key,cache);}
+ else {OPERATION_PERIODS.delete(key);OPERATION_PERIODS.set(key,cache);}
+ while(OPERATION_PERIODS.size>8)OPERATION_PERIODS.delete(OPERATION_PERIODS.keys().next().value);
+ return cache;
+}
 let OPERATION_MODEL=null,OPERATION_PRIORITY_UNIT=null;
 function operationRange(){
  let end=saoPauloToday(),start=end;
@@ -3577,7 +3589,7 @@ function renderOperationDataStatus(error,loading,hasData){
 }
 function renderOperationDashboard(force=false){
  const range=operationRange(),key=range.start+'|'+range.end;
- if(OPERATION_CACHE.key!==key)OPERATION_CACHE={key,data:null,error:'',pending:null,checked:0};
+ if(OPERATION_CACHE.key!==key)OPERATION_CACHE=operationPeriodCache(key);
  const cache=OPERATION_CACHE;
  if(!cache.pending&&(force||!cache.data&&!cache.error||Date.now()-cache.checked>60000)){
   cache.error='';
@@ -4705,6 +4717,12 @@ async function captureTowerSnapshot(){
   // mais recente que existir, não só a que este navegador já viu.
   const today=saoPauloToday(), day=DASH_DATA.history.find(h=>h.date===today);
   if (!day) return;
+  // Summary cards omit per-order payloads. Never persist a partial Tower snapshot.
+  if (Object.values(day).some(src=>src && typeof src==='object' && src._unitSummary)) {
+    try { mergeUnitBreakdownRows(await fetchAllRows('sla_days', q=>q.eq('date',today), SLA_UNIT_SELECT)); }
+    catch(e) { console.error('Falha ao carregar pedidos da Torre:',e);return; }
+    if (Object.values(day).some(src=>src && typeof src==='object' && src._unitSummary)) return;
+  }
   await refreshTowerSnapshotsCache(today);
   const driverRows = towerDriverRowsForDay(day);
   if (!driverRows.length) return;
@@ -5988,7 +6006,7 @@ async function detectTowerEscalations(){
   } catch (e) { console.error('Falha ao salvar status da Torre de Controle:', e); }
   if (escalated) playAlertTone();
 }
-function renderAllV2(agg,drivers,filtered){renderDataQuality(filtered);renderExecutiveKpis(agg,drivers);renderUnitAndClientPerformance();renderCauses(agg,drivers);renderPriorities(agg,drivers);renderTower();renderBaseManagement();if(state.mode==='geral'||state.mode==='base')ensureBaseKnowledge();}
+function renderAllV2(agg,drivers,filtered){renderDataQuality(filtered);renderExecutiveKpis(agg,drivers);renderUnitAndClientPerformance();renderCauses(agg,drivers);renderPriorities(agg,drivers);renderTower();renderBaseManagement();if(state.mode==='base')ensureBaseKnowledge();}
 
 function renderHero(agg, drivers) {
   const cat = slaCategory(agg.sla);
@@ -6545,6 +6563,7 @@ async function refreshDashboardFromRobot() {
     if (epoch !== dashboardSyncEpoch || !dashboardLoaded) return;
     DASH_DATA.history = next.history;
     DASH_DATA.generated_at = next.generated_at;
+    if(typeof clearOperationCache==='function')clearOperationCache();
     await applyLoadedData();
   } catch {
     // Mantém os dados na tela e tenta novamente no próximo ciclo.

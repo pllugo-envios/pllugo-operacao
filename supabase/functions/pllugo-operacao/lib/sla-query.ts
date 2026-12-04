@@ -31,8 +31,12 @@ export function compileSlaQuery(q:any,scope?:UnitScope){
  }
  let source=table;if(scope&&!scope.isAdmin){try{source=scopedSlaSource(q.table,scope,param);}catch{return fail();}}
  if(q.summary!==undefined){
-  if(q.summary!=='monthly'||q.schema!=='public'||q.table!=='sla_days'||op!=='select')return fail();
-  source=`(SELECT s.date,s.source,s.total,s.entregues,s.updated_at,(SELECT jsonb_object_agg(u.key,jsonb_build_object('total',u.value->'total','entregues',u.value->'entregues')) FROM jsonb_each(COALESCE(s.by_unit,'{}'::jsonb)) u) AS by_unit FROM ${source} s)`;
+  if(!['monthly','dashboard'].includes(q.summary)||q.schema!=='public'||q.table!=='sla_days'||op!=='select')return fail();
+  if(q.summary==='monthly')source=`(SELECT s.date,s.source,s.total,s.entregues,s.updated_at,(SELECT jsonb_object_agg(u.key,jsonb_build_object('total',u.value->'total','entregues',u.value->'entregues')) FROM jsonb_each(COALESCE(s.by_unit,'{}'::jsonb)) u) AS by_unit FROM ${source} s)`;
+  else source=`(SELECT s.date,s.source,s.total,s.entregues,s.pendentes,s.problematicos,s.sla,s.sla_sameday,s.desconsiderados,s.desconsiderados_pedidos,s.updated_at,
+    (SELECT jsonb_object_agg(u.key,(u.value-'drivers') || CASE WHEN jsonb_typeof(u.value->'drivers')='array' THEN jsonb_build_object('drivers',
+      (SELECT COALESCE(jsonb_agg(d.value-'orders' ORDER BY d.ordinality),'[]'::jsonb) FROM jsonb_array_elements(u.value->'drivers') WITH ORDINALITY d(value,ordinality))) ELSE '{}'::jsonb END)
+     FROM jsonb_each(COALESCE(s.by_unit,'{}'::jsonb)) u) AS by_unit FROM ${source} s)`;
  }
  const select=(s:any)=>{if(s==='*')return 't.*';if(typeof s!=='string'||s.length>1200)return fail();return s.split(/,(?![^()]*\))/).map(c=>{if(c==='drivers(full_name)'&&q.schema==='app'&&['tickets','alerts'].includes(q.table))return '(SELECT jsonb_build_object(\'full_name\',d.full_name) FROM app.drivers d WHERE d.id=t.driver_id) AS drivers';return alias+'.'+ident(c)}).join(',')};
  if(!Array.isArray(q.filters)||q.filters.length>20||!Array.isArray(q.orders)||q.orders.length>5)return fail();
