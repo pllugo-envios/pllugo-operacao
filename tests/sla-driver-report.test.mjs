@@ -16,11 +16,11 @@ const row={name:'João da Conceição',carrier:'J&T',carriers:['J&T'],total:100,
 const input={unit:'rbp',carrier:'jt_real',start:'2026-11-01',end:'2026-11-30',search:'',summary:{routeTotal:100,routeDelivered:83,routePending:17,activeDrivers:1,received:null,sla:99},drivers:[row]};
 
 test('ofensores recalcula elegibilidade, ordena pendências e mantém todos os nomes em imagem única',()=>{
- const drivers=[{...row,name:'Maior pendência',total:1000,delivered:900,pendentes:100},{...row,name:'Menor SLA',total:100,delivered:20,pendentes:80},{...row,name:'Na meta',delivered:95,pendentes:5},{...row,name:'Pouco volume',total:4,delivered:0,pendentes:4}];
- const report=parseSlaDriverReport({...input,kind:'offenders',drivers,summary:{routeTotal:1204,routeDelivered:1015,routePending:189,activeDrivers:4,received:null}},scope);
+ const drivers=[{...row,name:'Maior pendência',total:1000,delivered:899,pendentes:101},{...row,name:'Menor SLA',total:100,delivered:20,pendentes:80},{...row,name:'Na meta',delivered:95,pendentes:5},{...row,name:'Pouco volume',total:4,delivered:0,pendentes:4}];
+ const report=parseSlaDriverReport({...input,kind:'offenders',drivers,summary:{routeTotal:1204,routeDelivered:1014,routePending:190,activeDrivers:4,received:null}},scope);
  assert.equal(report.kind,'offenders');assert.equal(report.drivers.length,2);const layout=layoutDriverReportImages(report,(value,size)=>value.length*size*.5);assert.deepEqual(layout.pages[0].rows.map(r=>r.driver.name),['Maior pendência','Menor SLA']);assert.equal(layout.widths.length,6);assert.equal(layout.widths.reduce((a,b)=>a+b,0),1488);
- assert.throws(()=>parseSlaDriverReport({...input,kind:'invalid'},scope),/Tipo/);assert.throws(()=>parseSlaDriverReport({...input,kind:'offenders',drivers:[{...row,delivered:95,pendentes:5}]},scope),/Nenhum motorista ofensor/);
- const many=Array.from({length:40},(_,i)=>({...row,name:'Ofensor '+i})),complete=parseSlaDriverReport({...input,kind:'offenders',drivers:many,summary:{routeTotal:4000,routeDelivered:3320,routePending:680,activeDrivers:40,received:null}},scope);
+ assert.throws(()=>parseSlaDriverReport({...input,kind:'invalid'},scope),/Tipo/);assert.throws(()=>parseSlaDriverReport({...input,kind:'offenders',drivers:[{...row,delivered:95,pendentes:5}]},scope),/Nenhum motorista com SLA/);
+ const many=Array.from({length:40},(_,i)=>({...row,name:'Ofensor '+i,delivered:70,pendentes:30})),complete=parseSlaDriverReport({...input,kind:'offenders',drivers:many,summary:{routeTotal:4000,routeDelivered:2800,routePending:1200,activeDrivers:40,received:null}},scope);
  assert.equal(layoutDriverReportImages(complete,(value,size)=>value.length*size*.5).pages[0].rows.length,40);
 });
 
@@ -54,7 +54,7 @@ test('imagem única inclui todos os motoristas, ajusta a fonte e ordena SLA cres
 });
 
 const html=includeAnjun(await readFile('modules/sla/source.html','utf8')),code=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(m=>m[1]).sort((a,b)=>b.length-a.length)[0],tree=ts.createSourceFile('sla.js',code,ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);
-const names=['isInternalDriver','mergePllugo','jtRouteSummary','jtRouteSourceForDay','sourceForDay','operationalSourceForDay','operationalMetrics','driversForCarrier','driversForCurrentView','searchedDrivers','sortDrivers','operationDriverReport'];
+const names=['isInternalDriver','mergePllugo','jtRouteSummary','jtRouteSourceForDay','sourceForDay','operationalSourceForDay','operationalMetrics','driversForCarrier','driversForCurrentView','searchedDrivers','sortDrivers','operationDriverReport','renderOfensores'];
 const fixture={round1:n=>Math.round(n*10)/10,normalizeDriverName:s=>s.toLowerCase(),displayDriverName:s=>s,extractOccurrenceMap:()=>({}),TARGET_SLA:95,saoPauloToday:()=> '2026-12-01',state:{unit:'rbp',carrier:'jt_real',mode:'operacao',period:'yesterday',sort:{col:'name',dir:'asc'}}};
 vm.createContext(fixture);vm.runInContext(tree.statements.filter(n=>ts.isFunctionDeclaration(n)&&names.includes(n.name?.text)).map(n=>n.getText(tree)).join('\n'),fixture);
 
@@ -69,7 +69,16 @@ test('download segue busca e período, ordena SLA crescente e exclui contas inte
 });
 
 test('exportação de ofensores usa filtros e todos os elegíveis, sem herdar busca oculta de motoristas',()=>{
- const drivers=[{...row,name:'Maior pendência',total:1000,delivered:900,pendentes:100},{...row,name:'Menor SLA',delivered:20,pendentes:80},{...row,name:'Na meta',delivered:95,pendentes:5},{...row,name:'Rafael Romão Silva'}];
+ const drivers=[{...row,name:'Maior pendência',total:1000,delivered:899,pendentes:101},{...row,name:'Menor SLA',delivered:20,pendentes:80},{...row,name:'Na meta',delivered:95,pendentes:5},{...row,name:'Rafael Romão Silva'}];
  fixture.state.period=1;fixture.filteredHistory=()=>[{date:'2026-12-01',jt:{drivers}}];fixture.$=()=>({value:'Nome invisível nesta aba'});
  const report=fixture.operationDriverReport('offenders');assert.equal(report.kind,'offenders');assert.equal(report.search,'');assert.deepEqual(Array.from(report.drivers,d=>d.name),['Maior pendência','Menor SLA']);assert.equal(report.unit,'rbp');assert.equal(report.carrier,'jt_real');assert.equal(report.start,'2026-12-01');
+});
+
+test('tela e JPEG exigem as duas condições estritas: 90% ou 20 pendentes ficam fora',()=>{
+ const drivers=[{...row,name:'Elegível 89,9',total:1000,delivered:899,pendentes:101,sla:89.9},{...row,name:'Limite 90',total:1000,delivered:900,pendentes:100,sla:90},{...row,name:'Limite 20',delivered:80,pendentes:20,sla:80},{...row,name:'Elegível 21',delivered:79,pendentes:21,sla:79}];
+ const report=parseSlaDriverReport({...input,kind:'offenders',drivers,summary:{routeTotal:2200,routeDelivered:1958,routePending:242,activeDrivers:4,received:null}},scope);
+ assert.deepEqual(report.drivers.map(d=>d.name),['Elegível 89,9','Elegível 21']);
+ const elements={};fixture.$=id=>elements[id]??=( {} );Object.assign(fixture,{escapeHTML:s=>s,carrierClass:()=>'',fmt:String,fmtPct:n=>n+'%'});fixture.renderOfensores(drivers);
+ assert.equal(elements['#ofensor-count'].textContent,2);assert.match(elements['#ofensores-grid'].innerHTML,/Elegível 89,9/);assert.match(elements['#ofensores-grid'].innerHTML,/Elegível 21/);assert.doesNotMatch(elements['#ofensores-grid'].innerHTML,/Limite 90|Limite 20/);
+ fixture.filteredHistory=()=>[{date:'2026-12-01',jt:{drivers}}];fixture.$=()=>({value:''});assert.deepEqual(Array.from(fixture.operationDriverReport('offenders').drivers,d=>d.name),['Elegível 89,9','Elegível 21']);
 });

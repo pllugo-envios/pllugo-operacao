@@ -1457,8 +1457,8 @@
     <div class="section ofensores" id="ofensores-section">
       <div class="section-header">
         <div>
-          <div class="section-title">Motoristas ofensores — abaixo da meta</div>
-          <div class="section-sub">Motoristas abaixo de 95%, priorizados por quantidade de pendências</div>
+          <div class="section-title">Motoristas ofensores</div>
+          <div class="section-sub">SLA abaixo de 90% e mais de 20 pedidos pendentes</div>
         </div>
         <div class="filter-info offender-report-tools"><span><strong id="ofensor-count">0</strong> motoristas</span><button type="button" id="btn-offender-report" class="driver-report-button" aria-label="Baixar relatório de ofensores em imagem" title="Motoristas ofensores em JPEG para WhatsApp">Baixar imagem</button></div>
       </div>
@@ -5695,10 +5695,10 @@ function renderCharts(agg) {
 }
 
 function renderOfensores(drivers) {
-  const ofensores = drivers.filter(d => d.sla < TARGET_SLA && d.total >= 5).map(d=>({...d,impact:d.pendentes})).sort((a,b)=>b.impact-a.impact || a.sla-b.sla);
+  const ofensores = drivers.filter(d => d.sla < 90 && d.pendentes > 20).map(d=>({...d,impact:d.pendentes})).sort((a,b)=>b.impact-a.impact || a.sla-b.sla);
   $('#ofensor-count').textContent = ofensores.length;
   if (ofensores.length === 0) {
-    $('#ofensores-grid').innerHTML = '<div class="empty-state" style="grid-column: 1 / -1;"><div class="empty-state-emoji">✓</div>Nenhum motorista abaixo da meta no período entre os que possuem volume ≥ 5.</div>';
+    $('#ofensores-grid').innerHTML = '<div class="empty-state" style="grid-column: 1 / -1;"><div class="empty-state-emoji">✓</div>Nenhum motorista com SLA abaixo de 90% e mais de 20 pedidos pendentes nos filtros selecionados.</div>';
     return;
   }
   $('#ofensores-grid').innerHTML = ofensores.slice(0, 12).map(d => `
@@ -5872,7 +5872,7 @@ function searchedDrivers(drivers) {
 }
 
 function operationDriverReport(kind='drivers') {
-  const filtered=filteredHistory(),drivers=driversForCurrentView(filtered),offenders=kind==='offenders',rows=[...(offenders?drivers.filter(d=>d.sla<TARGET_SLA&&d.total>=5):searchedDrivers(drivers))].sort((a,b)=>(offenders?b.pendentes-a.pendentes||a.sla-b.sla:a.sla-b.sla||b.pendentes-a.pendentes)||a.name.localeCompare(b.name,'pt-BR'));
+  const filtered=filteredHistory(),drivers=driversForCurrentView(filtered),offenders=kind==='offenders',rows=[...(offenders?drivers.filter(d=>d.sla<90&&d.pendentes>20):searchedDrivers(drivers))].sort((a,b)=>(offenders?b.pendentes-a.pendentes||a.sla-b.sla:a.sla-b.sla||b.pendentes-a.pendentes)||a.name.localeCompare(b.name,'pt-BR'));
   if(!rows.length)throw Error('Nenhum motorista encontrado para os filtros selecionados.');
   let end=saoPauloToday(),start=end;
   if(state.period==='custom'){start=state.customStart;end=state.customEnd;}

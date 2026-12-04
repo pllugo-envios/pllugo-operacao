@@ -28,7 +28,7 @@ export function parseSlaDriverReport(input:any,scope:SlaReportScope){
  const s=input.summary;if(!s)throw Error('Resumo da operação indisponível.');
  const total=count(s.routeTotal),delivered=count(s.routeDelivered),pending=count(s.routePending),activeDrivers=count(s.activeDrivers);
  if((movement?pending>total:delivered>total||pending!==total-delivered)||activeDrivers<drivers.length)throw Error('Totais da operação não conferem.');
- const selected=kind==='offenders'?drivers.filter(d=>d.total>=5&&d.sla<95):drivers;if(!selected.length)throw Error('Nenhum motorista ofensor encontrado nos filtros selecionados.');
+ const selected=kind==='offenders'?drivers.filter(d=>d.sla<90&&d.pending>20):drivers;if(!selected.length)throw Error('Nenhum motorista com SLA abaixo de 90% e mais de 20 pedidos pendentes nos filtros selecionados.');
  return {kind,unit:input.unit as string,unitLabel:input.unit==='all'?(allowed.length===3?'Todas as unidades':allowed.map(u=>units[u]).join(' / ')):units[input.unit],carrier:input.carrier as string,carrierLabel:carriers[input.carrier],basis:movement?'movements':'cohort',start,end,search:kind==='offenders'?'':text(input.search||'',200),drivers:selected,summary:{total,delivered,pending,activeDrivers,received:s.received==null?null:count(s.received),sla:rate(total,delivered)}};
 }
 
