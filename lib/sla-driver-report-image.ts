@@ -3,7 +3,7 @@ import {parseSlaDriverReport,type SlaDriverReport,type SlaReportScope} from './s
 
 export type ReportImage={blob:Blob;filename:string;page:number;pages:number;width:number;height:number;rows:number;kind?:'drivers'|'offenders'};
 const W=1600,M=56,CW=W-2*M,HEAD=344,TABLE_HEAD=44,FOOT=60,TARGET_HEIGHT=2264,MAX_HEIGHT=10000;
-const driverWidths=[48,622,158,126,134,134,116,150],offenderWidths=[48,760,238,150,120,172];
+const driverWidths=[48,730,234,150,126,200],offenderWidths=[48,760,238,150,120,172];
 const ink='#252934',muted='#747c89',red='#f44255',green='#18885d',amber='#a66a15';
 const day=(v:string)=>v.split('-').reverse().join('/');
 const num=(v:number)=>v.toLocaleString('pt-BR');
@@ -39,7 +39,7 @@ async function logoImage(){
 }
 
 export async function createSlaDriverReportImages(input:any,options:{scope:SlaReportScope;now?:Date;signal?:AbortSignal}){
- const report=parseSlaDriverReport(input,options.scope),offenders=report.kind==='offenders',widths=offenders?offenderWidths:driverWidths,slaColumn=offenders?4:6,barColumn=slaColumn+1;
+ const report=parseSlaDriverReport(input,options.scope),offenders=report.kind==='offenders',widths=offenders?offenderWidths:driverWidths,slaColumn=4,barColumn=5;
  if(report.drivers.length>500)throw Error('Selecione um filtro com até 500 motoristas para gerar a imagem.');
  const canvas=document.createElement('canvas');canvas.width=W;canvas.height=1;
  const ctx=canvas.getContext('2d');if(!ctx)throw Error('Não foi possível preparar a imagem.');
@@ -55,15 +55,15 @@ export async function createSlaDriverReportImages(input:any,options:{scope:SlaRe
   text('OPERAÇÃO',350,27,19,true,red);text(offenders?'SLA Operação - Ofensores':'SLA Operação - Motoristas',350,56,36,true);
   const scope=wrap(report.unitLabel+' - '+report.carrierLabel,W-M-350,23,measure,true);scope.forEach((line,i)=>text(line,350,103+i*26,23,true));
   text('Período: '+(report.start===report.end?day(report.start):day(report.start)+' a '+day(report.end)),350,140+(scope.length-1)*26,20,false,muted);
-  rect(M,179,CW,2,'#e6e9ef');const s=report.summary,gap=14,large=300,small=(CW-large-4*gap)/4;
-   const cards=offenders?[{label:'SLA OPERACIONAL',value:s.total?pct(s.sla):'—',width:(CW-2*gap)/3,color:s.sla>=95?green:red},{label:'MOTORISTAS OFENSORES',value:num(report.people),width:(CW-2*gap)/3,color:ink},{label:'PENDENTES DOS OFENSORES',value:num(report.drivers.reduce((sum,d)=>sum+d.pending,0)),width:(CW-2*gap)/3,color:amber}]:[{label:'SLA OPERACIONAL',value:s.total?pct(s.sla):'—',width:large,color:s.sla>=95?green:red},{label:'EM ROTA',value:num(s.total),width:small,color:ink},{label:'ENTREGUES',value:num(s.delivered),width:small,color:green},{label:'PENDENTES',value:num(s.pending),width:small,color:amber},{label:'MOTORISTAS',value:num(s.activeDrivers),width:small,color:ink}];let x=M;
+  rect(M,179,CW,2,'#e6e9ef');const s=report.summary,gap=14,cardWidth=(CW-2*gap)/3;
+   const cards=offenders?[{label:'SLA OPERACIONAL',value:s.total?pct(s.sla):'—',width:cardWidth,color:s.sla>=95?green:red},{label:'MOTORISTAS OFENSORES',value:num(report.people),width:cardWidth,color:ink},{label:'PENDENTES DOS OFENSORES',value:num(report.drivers.reduce((sum,d)=>sum+d.pending,0)),width:cardWidth,color:amber}]:[{label:'SLA OPERACIONAL',value:s.total?pct(s.sla):'—',width:cardWidth,color:s.sla>=95?green:red},{label:'PENDENTES',value:num(s.pending),width:cardWidth,color:amber},{label:'MOTORISTAS',value:num(s.activeDrivers),width:cardWidth,color:ink}];let x=M;
   for(const [i,c] of cards.entries()){rect(x,198,c.width,102,i===0?'#fff1f3':'#f4f6f9',12);text(c.label,x+18,214,18,true,muted);const base=i===0?54:44,size=Math.min(base,base*(c.width-36)/Math.max(1,measure(c.value,base,true)));text(c.value,x+18,245,size,true,c.color);x+=c.width+gap;}
-  const details=offenders?'SLA abaixo de 90% e mais de 20 pedidos pendentes':(report.basis==='movements'?'Entregas pela data da baixa   |   ':s.received==null?'':'Recebidos na base: '+num(s.received)+'   |   ')+report.people+' motorista(s)'+(report.people!==report.drivers.length?' · '+report.drivers.length+' linhas por unidade':' no relatório');text(details,M,316,20,false,muted);text(offenders?'Pendências: maior para menor':'SLA: menor para maior',W-M,316,20,false,muted,'right');
+  const details=offenders?'SLA abaixo de 90% e mais de 20 pedidos pendentes':report.people+' motorista(s)'+(report.people!==report.drivers.length?' · '+report.drivers.length+' linhas por unidade':' no relatório');text(details,M,316,20,false,muted);text(offenders?'Pendências: maior para menor':'SLA: menor para maior',W-M,316,20,false,muted,'right');
   if(layout.search.length){layout.search.forEach((line,i)=>text(line,M,342+i*25,20,false,muted));text('Resumo de SLA referente à operação completa selecionada.',M,342+layout.search.length*25,18,false,muted);}
   let y=layout.header;rect(M,y,CW,TABLE_HEAD,'#edf0f5',8);x=M;
-  (offenders?['#','Motorista','Cliente','Pendentes','SLA','Evolução']:['#','Motorista','Cliente','Em rota','Entregues','Pendentes','SLA','Evolução']).forEach((label,i)=>{text(label,i>=3&&i<=slaColumn?x+widths[i]-12:x+12,y+13,20,true,'#566071',i>=3&&i<=slaColumn?'right':'left');x+=widths[i]});y+=TABLE_HEAD;
+  ['#','Motorista','Cliente','Pendentes','SLA','Evolução'].forEach((label,i)=>{text(label,i>=3&&i<=slaColumn?x+widths[i]-12:x+12,y+13,20,true,'#566071',i>=3&&i<=slaColumn?'right':'left');x+=widths[i]});y+=TABLE_HEAD;
   for(const row of page.rows){const top=y+layout.padding;rect(M,y,CW,row.height,row.index%2?'#f8f9fb':'#ffffff');x=M;text(String(row.index+1),x+12,top,Math.max(12,layout.bodySize-3),false,muted);x+=widths[0];row.name.forEach((line,i)=>text(line,x+12,top+i*layout.lineHeight,layout.bodySize,true));x+=widths[1];row.client.forEach((line,i)=>text(line,x+12,top+i*layout.clientLineHeight,layout.clientSize,false,muted));x+=widths[2];
-   (offenders?[row.driver.pending]:[row.driver.total,row.driver.delivered,row.driver.pending]).forEach((value,i)=>{const label=num(value),size=Math.min(layout.bodySize,layout.bodySize*(widths[i+3]-24)/Math.max(1,measure(label,layout.bodySize,!offenders&&i===1)));text(label,x+widths[i+3]-12,top,size,!offenders&&i===1,offenders?amber:i===1?green:i===2&&value?amber:ink,'right');x+=widths[i+3]});
+   const pendingLabel=num(row.driver.pending),pendingSize=Math.min(layout.bodySize,layout.bodySize*(widths[3]-24)/Math.max(1,measure(pendingLabel,layout.bodySize,true)));text(pendingLabel,x+widths[3]-12,top,pendingSize,true,row.driver.pending?amber:muted,'right');x+=widths[3];
     const color=row.driver.sla>=95?green:row.driver.sla>=80?amber:red;text(row.driver.total?pct(row.driver.sla):'—',x+widths[slaColumn]-12,top,layout.bodySize,true,color,'right');x+=widths[slaColumn];const barHeight=Math.max(5,Math.round(layout.bodySize*.3)),barTop=y+(row.height-barHeight)/2;rect(x+12,barTop,widths[barColumn]-24,barHeight,'#e4e8ee',3);if(row.driver.sla)rect(x+12,barTop,(widths[barColumn]-24)*Math.min(100,row.driver.sla)/100,barHeight,color,3);y+=row.height;rect(M,y,CW,1,'#e9edf2');
   }
   rect(M,page.height-45,CW,2,'#e6e9ef');text('Pllugo Envios - '+stamp+' (Brasília)',M,page.height-29,17,false,muted);text('Relatório completo',W-M,page.height-29,17,false,muted,'right');
