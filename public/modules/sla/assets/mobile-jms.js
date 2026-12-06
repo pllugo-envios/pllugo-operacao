@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const VERSION='20261128-anjun-code';
+const VERSION='20261206-jms-validation';
 const API='https://pllugo-robo-production.up.railway.app/api/mobile-jms';
 let closeCurrent=()=>{};
 window.PllugoMobileLogin={version:VERSION,close:()=>closeCurrent(),open};
@@ -33,7 +33,7 @@ async function open({client,flow,isAllowed=()=>true,onClose=()=>{},getRunStatus=
  const img=modal.querySelector('.screen');
  const status=modal.querySelector('.pmj-status'),zoom=modal.querySelector('.zoom');
  const device=crypto.randomUUID();let id,closed=false,stopped=false,pointer=null,events=[],sending=false,pan=false,gesture=false,gesturePending=false,receivedFrame=false;
- let frameTimer,inputTimer,lastPoint,lastHeartbeat=0,rect=null,gestureRect=null,full=false,frameFailures=0,epoch=0,leaving=Promise.resolve(),holdSending=false,lastHold=0,lastHoldAck=0;
+ let frameTimer,inputTimer,lastPoint,lastHeartbeat=0,rect=null,gestureRect=null,full=false,frameFailures=0,epoch=0,leaving=Promise.resolve(),holdSending=false,lastHold=0,lastHoldAck=0,ending=false;
  const setStatus=(state,message)=>{modal.dataset.state=state;status.textContent=message;};
  const headers=async()=>{const result=await client.auth.getSession();if(!result.data?.session?.access_token)throw new Error('Entre novamente no dashboard.');return {Authorization:'Bearer '+result.data.session.access_token,'X-Control-ID':device,'Content-Type':'application/json'};};
  async function request(path,body){
@@ -45,8 +45,19 @@ async function open({client,flow,isAllowed=()=>true,onClose=()=>{},getRunStatus=
  function finish(){if(closed)return leaving;closed=true;epoch++;clearTimeout(frameTimer);clearInterval(inputTimer);events=[];leaving=leave();modal.remove();document.body.style.overflow=previousOverflow;window.removeEventListener('pagehide',finish);document.removeEventListener('visibilitychange',visibility);onClose();return leaving;}
  modal.querySelector('.back').onclick=finish;
  closeCurrent=finish;
- function completed(){const reused=receivedFrame?'':(anjun?'A Anjun':'O JMS')+' confirmou o acesso automaticamente. Não foi necessário resolver CAPTCHA nesta verificação. ';stop(reused+'A solicitação foi concluída. Confira o horário da última importação no Motor de dados. A programação automática permanece ativa.',true,'Acesso validado');}
- async function validationEnded(){let result=null;try{result=await getRunStatus()}catch{}if(closed)return;if(result==='completed'){completed();return}if(result==='error'||result==='needs_attention'){stop('A execução não concluiu. Volte ao painel para consultar o status e iniciar outra tentativa.');return}stop('A sessão de validação encerrou. Volte ao painel para acompanhar o resultado da execução.',true);}
+ const runState=value=>typeof value==='string'?{status:value,accessValidated:value==='completed'}:(value||{});
+ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+ function completed(updating=false){const reused=receivedFrame?'':(anjun?'A Anjun':'O JMS')+' confirmou o acesso automaticamente. ';stop(reused+(updating?'Seu acesso está validado. O relatório está sendo atualizado automaticamente; não é necessário clicar em Tentar atualização.':'Relatório atualizado. Confira o horário da última importação no Motor de dados. A programação automática permanece ativa.'),true,'Acesso validado');if(updating)void followReport();}
+ async function followReport(){const deadline=Date.now()+120000;while(!closed&&Date.now()<deadline){await wait(2000);if(closed)return;let run;try{run=runState(await getRunStatus(id))}catch{continue}if(run.status==='completed'){modal.querySelector('.outcome-message').textContent='Relatório atualizado automaticamente. Confira o horário no Motor de dados. A programação automática permanece ativa.';return}if(run.status==='error'||run.status==='needs_attention'){modal.querySelector('.outcome-message').textContent='O acesso foi validado, mas a atualização do relatório não concluiu. Consulte o erro no Motor de dados.';return}}}
+ async function validationEnded(){
+  if(ending||closed)return;ending=true;stopped=true;epoch++;clearTimeout(frameTimer);clearInterval(inputTimer);events=[];gesture=false;pointer=null;img.style.pointerEvents='none';setStatus('connecting','Confirmando o acesso e iniciando a atualização…');
+  const deadline=Date.now()+45000;
+  try{while(!closed&&Date.now()<deadline){let run={};try{run=runState(await getRunStatus(id))}catch{}if(closed)return;
+   if(run.status==='error'||run.status==='needs_attention'){stop('A atualização não concluiu. Consulte o erro no Motor de dados.');return}
+   if(run.accessValidated){completed(run.status!=='completed');return}
+   await wait(1000);
+  }if(!closed)stop('O sistema ainda não confirmou o resultado. A execução continua no painel; não é necessário repetir a validação.',true,'Aguardando confirmação');}finally{ending=false}
+ }
 
  function stop(message,done=false,title='Validação encerrada'){stopped=true;epoch++;gesture=false;gesturePending=false;pointer=null;setStatus(done?'done':'error',done?title:message);if(done){modal.dataset.confirmed=String(title==='Acesso validado');modal.querySelector('.outcome-icon').textContent=title==='Acesso validado'?'✓':'i';modal.querySelector('.outcome h3').textContent=title;modal.querySelector('.outcome-message').textContent=message;}img.style.pointerEvents='none';clearTimeout(frameTimer);clearInterval(inputTimer);events=[];leaving=leave();}
  async function flush(){
@@ -122,7 +133,7 @@ async function open({client,flow,isAllowed=()=>true,onClose=()=>{},getRunStatus=
     try{const response=await request('/claim',{flow});id=(await response.json()).id;break;}
     catch(error){
      if(error.status!==425){if((!error.status||[429,500,502,503,504].includes(error.status))&&claimFailures++<2&&Date.now()<deadline-3000){setStatus('connecting','Recuperando a validação do acesso…');await new Promise(r=>setTimeout(r,1500));continue;}throw error;}
-     const run=await getRunStatus();if(closed||current!==epoch)return;if(run==='completed'){completed();return;}if(run==='error'||run==='needs_attention')throw new Error('A execução terminou. Feche esta tela e inicie novamente pelo painel.');setStatus('connecting','Aguardando o sistema mostrar a validação…');await new Promise(r=>setTimeout(r,1500));
+     const run=runState(await getRunStatus(id));if(closed||current!==epoch)return;if(run.accessValidated){completed(run.status!=='completed');return;}if(run.status==='error'||run.status==='needs_attention')throw new Error('A execução terminou. Consulte o erro no Motor de dados.');setStatus('connecting','Aguardando o sistema mostrar a validação…');await new Promise(r=>setTimeout(r,1500));
     }
    }
    if(closed||current!==epoch){void leave();return;}if(!id)throw new Error('A validação não abriu. Consulte o painel.');img.style.pointerEvents='';inputTimer=setInterval(()=>{

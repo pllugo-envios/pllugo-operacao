@@ -6414,10 +6414,11 @@ async function openRobotMobile(flowId,startNew=false) {
     if(startNew){const result=await sb.rpc('robot_request_jms_login',{target_flow_id:flowId});if(result.error)throw new Error('Não foi possível iniciar a validação.');}
     if(!robotHasAccess || epoch!==robotLoginEpoch)return;
     await window.PllugoMobileLogin.open({client:sb,flow:flowId,isAllowed:()=>robotHasAccess && epoch===robotLoginEpoch,
-      onClose:()=>void refreshRobotPanel(),getRunStatus:async()=>{
-        const result=await sb.from('robot_flow_status').select('status,started_at,finished_at').eq('id',flowId).single();
-        if(result.error || Date.parse(result.data?.finished_at || result.data?.started_at)<started-2000)return null;
-        return result.data?.status;
+      onClose:()=>void refreshRobotPanel(),getRunStatus:async(runId)=>{
+        const result=await sb.from('robot_flow_status').select('run_id,status,message,started_at,finished_at').eq('id',flowId).single();
+        const run=result.data;
+        if(result.error || !run || Math.max(Date.parse(run.finished_at)||0,Date.parse(run.started_at)||0)<started-2000 || runId&&run.run_id!==runId)return null;
+        return {status:run.status,accessValidated:run.status==='completed'||run.status==='running'&&run.message==='Acesso validado. Atualizando relatório automaticamente.'};
       }});
   }catch(error){if(robotHasAccess && epoch===robotLoginEpoch)alert(error.message);}
   finally{robotLoginPending.delete(flowId);void refreshRobotPanel();}
