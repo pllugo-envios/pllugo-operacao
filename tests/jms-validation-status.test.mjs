@@ -1,0 +1,9 @@
+import test from 'node:test';import assert from 'node:assert/strict';import vm from 'node:vm';import ts from 'typescript';import {readFile} from 'node:fs/promises';
+const html=await readFile('modules/sla/source.html','utf8'),code=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(m=>m[1]).sort((a,b)=>b.length-a.length)[0],tree=ts.createSourceFile('sla.js',code,ts.ScriptTarget.Latest,true,ts.ScriptKind.JS),fn=tree.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='openRobotMobile').getText(tree);
+test('confirmação J&T exige a execução corrente e distingue acesso validado de relatório concluído',async()=>{
+ let row,value,rpcs=0;const scope={Date,Set,robotHasAccess:true,robotLoginEpoch:0,robotLoginPending:new Set(),robotJmsFlow:()=>true,refreshRobotPanel:async()=>{},alert:message=>{throw Error(message)},sb:{rpc:async()=>{rpcs++;return{}},from:()=>({select(){return this},eq(){return this},single:async()=>({data:row,error:null})})},window:{PllugoMobileLogin:{open:async options=>{value=await options.getRunStatus('current-run')}}}};
+ vm.createContext(scope);vm.runInContext(fn,scope);
+ for(const [changes,expected] of [[{status:'running',message:null},{status:'running',accessValidated:false}],[{status:'running',message:'Acesso validado. Atualizando relatório automaticamente.'},{status:'running',accessValidated:true}],[{status:'completed'},{status:'completed',accessValidated:true}],[{run_id:'another-run',status:'completed'},null],[{started_at:'2020-01-01',status:'completed'},null],[{status:'error',message:'Acesso validado. Atualizando relatório automaticamente.'},{status:'error',accessValidated:false}]]){
+  row={run_id:'current-run',started_at:new Date().toISOString(),finished_at:null,...changes};await scope.openRobotMobile('jms-sla-motorista',false);assert.deepEqual(JSON.parse(JSON.stringify(value)),expected);
+ }assert.equal(rpcs,0);
+});
