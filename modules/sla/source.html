@@ -6208,8 +6208,11 @@ async function applyLoadedData() {
 $('#btn-update-dash').addEventListener('click', () => $('#upload-input').click());
 $('#btn-clear-data').addEventListener('click', clearAllData);
 $('#upload-input').addEventListener('change', (e) => {
-  handleFilesSelected(e.target.files);
+  // FileList is live: retain the File objects before resetting the picker.
+  // Loading the XLSX reader is asynchronous, even when it is already cached.
+  const files = Array.from(e.target.files || []);
   e.target.value = ''; // permite selecionar os mesmos arquivos de novo depois
+  void handleFilesSelected(files);
 });
 
 installMatureInteractions();
