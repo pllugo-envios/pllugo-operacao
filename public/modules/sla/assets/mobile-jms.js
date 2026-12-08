@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const VERSION='20261206-jms-validation';
+const VERSION='20261208-imile-email-validation';
 const API='https://pllugo-robo-production.up.railway.app/api/mobile-jms';
 let closeCurrent=()=>{};
 window.PllugoMobileLogin={version:VERSION,close:()=>closeCurrent(),open};
@@ -18,11 +18,18 @@ function installStyle(){
  `;document.head.appendChild(style);
 }
 async function open({client,flow,isAllowed=()=>true,onClose=()=>{},getRunStatus=async()=>null,transport=null}) {
- await closeCurrent();installStyle();const anjun=flow==='anjun-entrada-rbp';
+ await closeCurrent();installStyle();const anjun=flow==='anjun-entrada-rbp',imile=flow.startsWith('imile-');
  const modal=document.createElement('div');modal.className='pmj';modal.dataset.state='connecting';
  modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');modal.setAttribute('aria-label','Validação J&T pelo celular');
  modal.innerHTML=`<div class="pmj-head"><div><div class="eyebrow">Validação de acesso · J&T</div><h2 class="pmj-unit"></h2></div><button class="close" type="button" aria-label="Fechar validação">×</button></div><div class="connection"><span class="dot"></span><span class="pmj-status" role="status">Conectando à sua sessão…</span></div><div class="toolbar"><button class="mode active" type="button">Arrastar desafio</button><button class="focus" type="button">Tela inteira</button><div class="zoom-wrap"><button class="less" type="button" aria-label="Diminuir imagem">−</button><input class="zoom" aria-label="Zoom" type="range" min="1" max="3" step="0.25" value="1"><button class="more" type="button" aria-label="Ampliar imagem">+</button></div></div><div class="viewport"><canvas class="screen" role="img" aria-label="Sessão remota para validação manual" data-ready="false"></canvas></div><p class="hint">Arraste o desafio na imagem. Para reposicionar a tela ampliada, toque em “Arrastar desafio” e mude para “Mover tela”.</p><section class="outcome" aria-live="polite"><div class="outcome-icon" aria-hidden="true">✓</div><h3>Validação encerrada</h3><p class="outcome-message"></p><button class="back" type="button">Voltar ao painel</button></section><div class="pmj-footer"><button class="retry" type="button">Reconectar à mesma sessão</button><details><summary>O sistema pediu código por e-mail?</summary><form><input class="code" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="Código recebido" aria-label="Código do e-mail"><button class="send" type="submit">Inserir</button></form><small>Toque primeiro no campo de código da imagem. Insira o código aqui e confirme na própria sessão.</small></details></div>`;
  modal.querySelector('.pmj-unit').textContent=anjun||flow==='jms-sla-motorista-rbp'?'Ribeirão Pires':'Mauá';
+ if(imile){
+  modal.setAttribute('aria-label','Validação iMile');modal.querySelector('.eyebrow').textContent='Validação de acesso · iMile';
+  modal.querySelector('.pmj-unit').textContent=flow==='imile-ofd-maua2'?'Mauá Unidade 2 · PMU':flow==='imile-ofd-rbp'?'Ribeirão Pires':'Mauá Unidade 1';
+  modal.querySelector('details').open=true;modal.querySelector('summary').textContent='Validação por e-mail';
+  const setup=document.createElement('details');setup.className='pmj-email-setup';setup.innerHTML='<summary>Primeiro acesso: cadastrar e-mail</summary><form><input class="code" type="email" autocomplete="off" maxlength="254" placeholder="Seu e-mail" aria-label="E-mail para validação iMile"><button class="send" type="submit">Inserir</button></form><small>Se o portal pedir configuração, escolha e-mail na imagem e toque no campo antes de inserir. Confirme as etapas na própria sessão.</small>';
+  modal.querySelector('.pmj-footer').append(setup);
+ }
  if(anjun){
   modal.setAttribute('aria-label','Validação Anjun');modal.querySelector('.eyebrow').textContent='Validação de acesso · Anjun';
   modal.querySelector('details').open=true;modal.querySelector('summary').textContent='Digite o código que aparece na imagem';
@@ -47,7 +54,7 @@ async function open({client,flow,isAllowed=()=>true,onClose=()=>{},getRunStatus=
  closeCurrent=finish;
  const runState=value=>typeof value==='string'?{status:value,accessValidated:value==='completed'}:(value||{});
  const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
- function completed(updating=false){const reused=receivedFrame?'':(anjun?'A Anjun':'O JMS')+' confirmou o acesso automaticamente. ';stop(reused+(updating?'Seu acesso está validado. O relatório está sendo atualizado automaticamente; não é necessário clicar em Tentar atualização.':'Relatório atualizado. Confira o horário da última importação no Motor de dados. A programação automática permanece ativa.'),true,'Acesso validado');if(updating)void followReport();}
+ function completed(updating=false){const reused=receivedFrame?'':(imile?'A iMile':anjun?'A Anjun':'O JMS')+' confirmou o acesso automaticamente. ';stop(reused+(updating?'Seu acesso está validado. O relatório está sendo atualizado automaticamente; não é necessário clicar em Tentar atualização.':'Relatório atualizado. Confira o horário da última importação no Motor de dados. A programação automática permanece ativa.'),true,'Acesso validado');if(updating)void followReport();}
  async function followReport(){const deadline=Date.now()+120000;while(!closed&&Date.now()<deadline){await wait(2000);if(closed)return;let run;try{run=runState(await getRunStatus(id))}catch{continue}if(run.status==='completed'){modal.querySelector('.outcome-message').textContent='Relatório atualizado automaticamente. Confira o horário no Motor de dados. A programação automática permanece ativa.';return}if(run.status==='error'||run.status==='needs_attention'){modal.querySelector('.outcome-message').textContent='O acesso foi validado, mas a atualização do relatório não concluiu. Consulte o erro no Motor de dados.';return}}}
  async function validationEnded(){
   if(ending||closed)return;ending=true;stopped=true;epoch++;clearTimeout(frameTimer);clearInterval(inputTimer);events=[];gesture=false;pointer=null;img.style.pointerEvents='none';setStatus('connecting','Confirmando o acesso e iniciando a atualização…');
@@ -93,6 +100,7 @@ async function open({client,flow,isAllowed=()=>true,onClose=()=>{},getRunStatus=
  const mode=modal.querySelector('.mode'),modes=document.createElement('div'),move=document.createElement('button');modes.className='modes';mode.before(modes);modes.append(mode,move);mode.textContent='Arrastar';move.textContent='Mover';move.type='button';move.className='pan';
  function setPan(value){enqueue({type:'cancel'});pointer=null;gesture=false;gestureRect=null;pan=value;img.style.touchAction=pan?'auto':'none';mode.classList.toggle('active',!pan);move.classList.toggle('active',pan);mode.setAttribute('aria-pressed',String(!pan));move.setAttribute('aria-pressed',String(pan));modal.querySelector('.hint').textContent=pan?'Modo mover: posicione a imagem. Depois toque em Arrastar para resolver o desafio.':'Modo arrastar: segure a alça do desafio e mova o dedo. Para posicionar a imagem ampliada, toque em Mover.';}
  mode.onclick=()=>setPan(false);move.onclick=()=>setPan(true);setPan(false);if(anjun)modal.querySelector('.hint').textContent='Clique na imagem para controlar o portal. Digite o código no campo abaixo e envie; depois clique em Fazer login.';
+ if(imile)modal.querySelector('.hint').textContent='Toque na imagem para avançar na validação. Toque no campo do código e insira abaixo. O relatório continuará automaticamente.';
  const resize=value=>{if(gesture)return;zoom.value=String(Math.max(1,Math.min(3,value)));img.style.width=(100*Number(zoom.value))+'%';};
  zoom.oninput=()=>resize(Number(zoom.value));modal.querySelector('.less').onclick=()=>resize(Number(zoom.value)-.25);modal.querySelector('.more').onclick=()=>resize(Number(zoom.value)+.25);
  modal.querySelector('.focus').onclick=e=>{if(gesture||stopped)return;full=!full;e.target.textContent=full?'Focar validação':'Tela inteira';resize(1);};
@@ -105,6 +113,12 @@ async function open({client,flow,isAllowed=()=>true,onClose=()=>{},getRunStatus=
   catch(error){status.textContent=error.message;}
   finally{button.disabled=false;}
  };
+ if(imile)modal.querySelector('.pmj-email-setup form').onsubmit=async e=>{
+  e.preventDefault();const form=e.currentTarget,input=form.querySelector('input'),button=form.querySelector('button'),value=input.value.trim();
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)||value.length>254){status.textContent='Informe um e-mail válido.';return;}
+  if(!id||closed||stopped||sending||gesture||events.length){status.textContent='Aguarde a conexão antes de inserir o e-mail.';return;}
+  button.disabled=true;try{await request('/'+id+'/input',{events:[{type:'email',value}]});input.value='';status.textContent='E-mail inserido. Confirme as etapas na imagem acima.';}catch(error){status.textContent=error.message;}finally{button.disabled=false;}
+ };
  async function frame(current){
   if(closed||stopped||current!==epoch)return;if(!isAllowed()){finish();return;}
   if(!document.hidden)try{
@@ -116,7 +130,7 @@ async function open({client,flow,isAllowed=()=>true,onClose=()=>{},getRunStatus=
     rect=nextRect;if(img.width!==bitmap.width)img.width=bitmap.width;if(img.height!==bitmap.height)img.height=bitmap.height;
     img.getContext('2d').drawImage(bitmap,0,0);bitmap.close();img.dataset.ready='true';receivedFrame=true;
    }
-   frameFailures=0;setStatus('connected','Conectado · resolva o desafio na imagem');
+   frameFailures=0;setStatus('connected',imile?'Chrome local conectado · valide o e-mail na sessão':'Conectado · resolva o desafio na imagem');
   }catch(error){
    if(closed||stopped||current!==epoch)return;if(error.status===410){await validationEnded();return;}
    if([401,403,409].includes(error.status)||++frameFailures>3){stop(error.message||'Não foi possível atualizar a imagem. Toque em Reconectar.');return;}
@@ -128,7 +142,7 @@ async function open({client,flow,isAllowed=()=>true,onClose=()=>{},getRunStatus=
   if(closed||sending)return;stopped=false;gesturePending=false;holdSending=false;lastHold=0;frameFailures=0;events=[];id=null;rect=null;gestureRect=null;const current=++epoch;clearTimeout(frameTimer);clearInterval(inputTimer);img.style.pointerEvents='none';setStatus('connecting','Conectando à sua sessão…');
   try{
    await leaving;if(closed||current!==epoch)return;
-   const deadline=Date.now()+120000;let claimFailures=0;
+   const deadline=Date.now()+(imile?900000:120000);let claimFailures=0;
    while(!closed&&current===epoch&&Date.now()<deadline){
     try{const response=await request('/claim',{flow});id=(await response.json()).id;break;}
     catch(error){

@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS public.robot_local_requests (
  finished_at timestamptz,
  status text NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','processing','completed','error')),
  message text,
- CONSTRAINT robot_local_anjun_only CHECK(flow_id='anjun-entrada-rbp')
+ CONSTRAINT robot_local_allowed_flows CHECK(flow_id IN ('anjun-entrada-rbp','imile-ofd-maua','imile-ofd-maua2','imile-ofd-rbp'))
 );
 ALTER TABLE public.robot_local_requests ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.robot_local_requests FROM PUBLIC,anon,authenticated;
@@ -27,7 +27,7 @@ BEGIN
  IF auth.uid() IS NULL OR NOT public.is_robot_admin() THEN
   RAISE EXCEPTION 'Acesso ao robô não permitido.' USING ERRCODE='42501';
  END IF;
- IF target_flow_id IS DISTINCT FROM 'anjun-entrada-rbp' THEN
+ IF target_flow_id IS NULL OR target_flow_id NOT IN ('anjun-entrada-rbp','imile-ofd-maua','imile-ofd-maua2','imile-ofd-rbp') THEN
   RAISE EXCEPTION 'Fluxo local não permitido.' USING ERRCODE='22023';
  END IF;
  IF NOT EXISTS(SELECT 1 FROM public.robot_flows WHERE id=target_flow_id AND schedule->>'execution'='local_chrome') THEN

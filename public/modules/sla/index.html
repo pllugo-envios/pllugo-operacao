@@ -6792,10 +6792,18 @@ async function requestRobotLogin(flowId) {
   }finally{robotLoginWindows.delete(popup);robotLoginPending.delete(flowId);void refreshRobotPanel();}
 }
 async function requestRobotLocalUpdate(flowId){
- if(!robotHasAccess||window.pllugoSlaScope?.isAdmin!==true||flowId!=='anjun-entrada-rbp'||robotLoginPending.has(flowId))return;
+ if(!robotHasAccess||window.pllugoSlaScope?.isAdmin!==true||!['anjun-entrada-rbp','imile-ofd-maua','imile-ofd-maua2','imile-ofd-rbp'].includes(flowId)||robotLoginPending.has(flowId))return;
  const epoch=robotLoginEpoch;robotLoginPending.add(flowId);void refreshRobotPanel();
  try{
   const result=await sb.rpc('robot_request_local_update',{target_flow_id:flowId});if(result.error)throw Error(result.error.message||'Não foi possível solicitar a atualização.');
+  if(flowId.startsWith('imile-')){
+   const opened=Date.now();
+   await window.PllugoMobileLogin.open({client:sb,flow:flowId,isAllowed:()=>robotHasAccess&&epoch===robotLoginEpoch,onClose:()=>{robotLoginPending.delete(flowId);void refreshRobotPanel();},getRunStatus:async(runId)=>{
+    const r=await sb.from('robot_flow_status').select('run_id,status,message,started_at,finished_at').eq('id',flowId).single(),run=r.data;
+    if(r.error||!run||runId&&run.run_id!==runId||!runId&&Math.max(Date.parse(run.finished_at)||0,Date.parse(run.started_at)||0)<opened-2000)return null;
+    return {status:run.status,accessValidated:run.status==='completed'||run.status==='running'&&run.message==='Acesso validado. Atualizando relatório automaticamente.'};
+   }});return;
+  }
   showToast('Solicitado. Aguarde o Chrome abrir no computador da operação. Se aparecer um código, valide nessa janela.','Anjun');
   const deadline=Date.now()+120000;let previous='';
   while(Date.now()<deadline&&robotHasAccess&&epoch===robotLoginEpoch){
@@ -6860,8 +6868,8 @@ function robotLocalRequestActive(request,now=Date.now()){
  return ['pending','processing'].includes(request.status)&&Number.isFinite(Date.parse(stamp))&&now-Date.parse(stamp)<limit*60000;
 }
 function robotLocalResolveButton(flow,request,pending=false){
- if(flow.id!=='anjun-entrada-rbp'||!robotLocalFlow(flow))return '';
- const busy=pending||robotLocalRequestActive(request),label=busy?(request?.status==='processing'?'Em andamento…':'Preparando…'):'Resolver';
+ if(!['anjun-entrada-rbp','imile-ofd-maua','imile-ofd-maua2','imile-ofd-rbp'].includes(flow.id)||!robotLocalFlow(flow))return '';
+ const imile=flow.id.startsWith('imile-'),busy=pending||!imile&&robotLocalRequestActive(request),label=imile?(pending?'Preparando…':request?.status==='processing'?'Validar acesso':'Resolver login'):busy?(request?.status==='processing'?'Em andamento…':'Preparando…'):'Resolver';
  return `<button type="button" data-robot-local="${escapeHTML(flow.id)}" ${busy?'disabled':''} style="border:0;background:none;font:inherit;font-size:12px;color:var(--pllugo-red);cursor:pointer;margin-left:8px">${label}</button>`;
 }
 
@@ -6876,7 +6884,7 @@ async function refreshRobotPanel() {
     if (epoch !== robotAccessEpoch || !robotHasAccess) return;
     if (error) throw error;
     const rows = (data || []).filter(flow => flow.enabled !== false || !!robotImportInfo(flow).manual || robotLocalFlow(flow));
-    let localRequests=[];if(rows.some(f=>f.id==='anjun-entrada-rbp'&&robotLocalFlow(f))){const requests=await sb.from('robot_local_requests').select('flow_id,status,message,requested_at,started_at').in('status',['pending','processing']).order('requested_at',{ascending:false}).limit(20);if(!requests.error)localRequests=requests.data||[];}
+    let localRequests=[];if(rows.some(robotLocalFlow)){const requests=await sb.from('robot_local_requests').select('flow_id,status,message,requested_at,started_at').in('status',['pending','processing']).order('requested_at',{ascending:false}).limit(20);if(!requests.error)localRequests=requests.data||[];}
     if(epoch!==robotAccessEpoch||!robotHasAccess)return;
     const waiting = f => f.status === 'running' && f.message === 'Aguardando verificação de login.';
     const stale = f => f.status === 'running' && Date.now() - Date.parse(f.started_at) > 1200000;
@@ -6898,8 +6906,8 @@ async function refreshRobotPanel() {
       const label = info.local ? (waiting(f) || f.status === 'needs_attention' ? 'Validar no Chrome do computador local' : needsHuman(f) ? 'Falha na última tentativa local' : f.status === 'running' ? 'Atualizando no Chrome local' : info.local) : info.manual || (f.message?.startsWith('Acesso validado;') && !robotDailyLoginDue(f) ? 'Acesso validado hoje' : stale(f) ? 'Execução interrompida; aguardando retomada automática' : needsHuman(f) ? (f.error?.startsWith('Execução interrompida') ? 'Tentativa interrompida; retomada automática' : 'Falha na última tentativa') : f.finished_at ? robotTimeAgo(f.finished_at) : f.status === 'running' ? 'Em execução' : 'Nunca rodou');
       const canStart = !info.local && f.enabled !== false && robotStartableFlow(f.id) && (robotDailyLoginDue(f) || stale(f) || f.status === 'error' || f.status === 'needs_attention');
       const localRequest=localRequests.find(r=>r.flow_id===f.id&&robotLocalRequestActive(r));
-      const localResolve=info.local&&f.id==='anjun-entrada-rbp'&&(needsHuman(f)||overdue||localRequest||robotLoginPending.has(f.id));
-      const localHint=localResolve?`<div style="font-size:11px;margin-top:4px">${escapeHTML(localRequest?.message||'Resolver inicia a automação no computador da operação. Se aparecer código, valide no Chrome para continuar.')}</div>`:'';
+      const localResolve=info.local&&['anjun-entrada-rbp','imile-ofd-maua','imile-ofd-maua2','imile-ofd-rbp'].includes(f.id)&&(needsHuman(f)||overdue||localRequest||robotLoginPending.has(f.id));
+      const localHint=localResolve?`<div style="font-size:11px;margin-top:4px">${escapeHTML(localRequest?.message||(f.id.startsWith('imile-')?'Valide o e-mail pelo app. O computador da operação precisa estar ligado e conectado.':'Resolver inicia a automação no computador da operação. Se aparecer código, valide no Chrome para continuar.'))}</div>`:'';
       const rightSide = localResolve?robotLocalResolveButton(f,localRequest,robotLoginPending.has(f.id)):canStart
         ? `<button type="button" data-robot-login="${escapeHTML(f.id)}" ${robotLoginPending.has(f.id) ? 'disabled' : ''} style="border:0; background:none; font:inherit; font-size:12px; color:var(--pllugo-red); cursor:pointer; margin-left:8px;">${robotLoginPending.has(f.id) ? 'Preparando…' : f.status === 'error' ? 'Tentar atualização' : f.status === 'needs_attention' ? 'Resolver acesso' : 'Validar acesso de hoje'}</button>`
         : live && waiting(f)

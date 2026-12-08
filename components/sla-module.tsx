@@ -46,14 +46,16 @@ export default function SlaModule({view,onExpired,onNavigate}:{view:string,onExp
     }
     if(m.payload?.mobileOpen){
       const flow=m.payload.mobileOpen.flow;
-      if(!['jms-sla-motorista','jms-sla-motorista-rbp','anjun-entrada-rbp'].includes(flow))throw Error('Unidade inválida.');
+      if(!['jms-sla-motorista','jms-sla-motorista-rbp','anjun-entrada-rbp','imile-ofd-maua','imile-ofd-maua2','imile-ofd-rbp'].includes(flow))throw Error('Unidade inválida.');
       const started=Date.now(),device=crypto.randomUUID();
       await loadCurrentMobileViewer();if(abort.signal.aborted)return;
       await (window as any).PllugoMobileLogin.open({flow,isAllowed:()=>!abort.signal.aborted,onClose:()=>{if(!abort.signal.aborted)target.postMessage({type:'pllugo-sla-mobile-closed',channel:channel.current},'*')},
-        transport:(path:string,body:any)=>mobileControlApi(path,body,abort.signal,device),getRunStatus:async()=>{
-          const r=await api('/api/sla',{method:'POST',signal:abort.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({schema:'public',table:'robot_flow_status',op:'select',columns:'status,started_at,finished_at',filters:[{column:'id',op:'eq',value:flow}],orders:[],limit:1,offset:0,single:'required'})});
+        transport:(path:string,body:any)=>mobileControlApi(path,body,abort.signal,device),getRunStatus:async(runId?:string)=>{
+          const r=await api('/api/sla',{method:'POST',signal:abort.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({schema:'public',table:'robot_flow_status',op:'select',columns:'run_id,status,message,started_at,finished_at',filters:[{column:'id',op:'eq',value:flow}],orders:[],limit:1,offset:0,single:'required'})});
           if(!r.ok)return null;const value=await r.json();
-          return Date.parse(value.data?.finished_at||value.data?.started_at)>=started-2000?value.data?.status:null;
+          const run=value.data;
+          if(!run||runId&&run.run_id!==runId||!runId&&Math.max(Date.parse(run.finished_at)||0,Date.parse(run.started_at)||0)<started-2000)return null;
+          return {status:run.status,accessValidated:run.status==='completed'||run.status==='running'&&run.message==='Acesso validado. Atualizando relatório automaticamente.'};
         }});
       if(!abort.signal.aborted)target.postMessage({type:'pllugo-sla-result',channel:channel.current,id:m.id,result:{data:true,error:null}},'*');
       return;
