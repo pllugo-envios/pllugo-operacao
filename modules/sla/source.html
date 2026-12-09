@@ -2956,7 +2956,7 @@ async function upsertResults(results) {
     const existing = existingDaysMap.get(`${r.date}|${r.source}`);
     return !existing || !rowsEqual(existing, r, DAY_FIELDS);
   });
-  for (const part of chunkArray(dayRowsToWrite.map(sanitizeDayRowForWrite), 200)) {
+  for (const part of chunkImportRows(dayRowsToWrite.map(sanitizeDayRowForWrite), 200)) {
     const { error } = await sb.from('sla_days').upsert(part, { onConflict: 'date,source' });
     if (error) throw error;
   }
@@ -2990,7 +2990,7 @@ async function upsertResults(results) {
     const { error } = await sb.from('sla_drivers').delete().eq('date', row.date).eq('source', row.source).eq('driver_name', row.driver_name);
     if (error) throw error;
   }
-  for (const part of chunkArray(driverRowsToWrite, 500)) {
+  for (const part of chunkImportRows(driverRowsToWrite, 500)) {
     const { error } = await sb.from('sla_drivers').upsert(part, { onConflict: 'date,source,driver_name' });
     if (error) throw error;
   }
@@ -3002,6 +3002,21 @@ function normalizeRowsForColumns(rows, columns) {
     for (const col of columns) out[col] = row[col] ?? null;
     return out;
   });
+}
+
+function chunkImportRows(rows, maxRows, targetBytes = 4 * 1024 * 1024) {
+  const chunks = [], encoder = new TextEncoder();
+  let chunk = [], bytes = 8192;
+  for (const row of rows) {
+    const size = encoder.encode(JSON.stringify(row)).byteLength + 1;
+    if (size + 8192 > 8 * 1024 * 1024) throw Error('Os dados de um dia excedem o limite seguro de envio. A atualização desta etapa não foi iniciada.');
+    if (chunk.length && (chunk.length >= maxRows || bytes + size > targetBytes)) {
+      chunks.push(chunk); chunk = []; bytes = 8192;
+    }
+    chunk.push(row); bytes += size;
+  }
+  if (chunk.length) chunks.push(chunk);
+  return chunks;
 }
 
 function eventReportDate(events) {
@@ -3039,21 +3054,21 @@ async function upsertOrderKnowledge(knowledgeList) {
     let batchOrders = 0, batchEvents = 0, batchOperational = 0;
     try {
       const orderFields = k.reportKind === 'jt_receiving' ? receivingOrderFields : deliveryOrderFields;
-      for (const part of chunkArray(normalizeRowsForColumns(k.orders, orderFields), 500)) {
+      for (const part of chunkImportRows(normalizeRowsForColumns(k.orders, orderFields), 500)) {
         const { error } = await sb.from('orders').upsert(part, { onConflict: 'source,order_key' });
         if (error) throw error;
         orderCount += part.length;
         batchOrders += part.length;
       }
       const events = k.events.map(e => ({ ...e, import_batch_id: batchId }));
-      for (const part of chunkArray(normalizeRowsForColumns(events, eventFields), 500)) {
+      for (const part of chunkImportRows(normalizeRowsForColumns(events, eventFields), 500)) {
         const { error } = await sb.from('order_events').upsert(part, { onConflict: 'event_key' });
         if (error) throw error;
         eventCount += part.length;
         batchEvents += part.length;
       }
       const operationalOrders = k.operationalOrders.map(o => ({ ...o, import_batch_id: batchId }));
-      for (const part of chunkArray(normalizeRowsForColumns(operationalOrders, operationalFields), 500)) {
+      for (const part of chunkImportRows(normalizeRowsForColumns(operationalOrders, operationalFields), 500)) {
         const { error } = await sb.from('operational_orders').upsert(part, { onConflict: 'source,operational_date,order_key' });
         if (error) {
           console.warn('operational_orders não recebeu detalhamento auxiliar:', error);

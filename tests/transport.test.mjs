@@ -41,3 +41,17 @@ test('rejects oversized payloads without invoking a handler',async()=>{
   const response=await handler(new Request(url,{method:'POST',body:'x'.repeat(1024*1024+1)}));
   assert.equal(response.status,413);assert.equal(called,false);
 });
+
+test('SLA accepts expanded report JSON over 1MiB while ordinary routes retain the original limit',async()=>{
+  const body=JSON.stringify({rows:[{by_unit:{rbp:{evidence:'ç'.repeat(800000)}}}]}),bytes=new TextEncoder().encode(body).byteLength;assert.ok(bytes>1024*1024);
+  const handler=createHandler({'/api/sla':{POST:async req=>{assert.equal(req.headers.get('cookie'),'pllugo_session='+'a'.repeat(64));const value=await req.json();return Response.json({length:value.rows[0].by_unit.rbp.evidence.length})}},'/api/auth':{POST:async()=>Response.json({})}});
+  const request=path=>new Request(url.replace('/api/auth',path),{method:'POST',headers:{origin,authorization:'Bearer '+'a'.repeat(64)},body});
+  const response=await handler(request('/api/sla'));assert.equal(response.status,200);assert.equal((await response.json()).length,800000);
+  assert.equal((await handler(request('/api/auth'))).status,413);
+});
+
+test('SLA still rejects a streamed body beyond 8MiB without trusting Content-Length or calling the route',async()=>{
+  let called=false;const handler=createHandler({'/api/sla':{POST:async()=>{called=true;return Response.json({})}}}),chunk=new Uint8Array(1024*1024);
+  const body=new ReadableStream({start(controller){for(let i=0;i<8;i++)controller.enqueue(chunk);controller.enqueue(new Uint8Array(1));controller.close();}});
+  const response=await handler(new Request(url.replace('/api/auth','/api/sla'),{method:'POST',headers:{origin,'content-length':'1'},body,duplex:'half'}));assert.equal(response.status,413);assert.equal(called,false);
+});

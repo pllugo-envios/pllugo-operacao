@@ -27,7 +27,9 @@ export function createHandler(routes:Routes){return async(request:Request)=>{
   let body:Uint8Array|undefined;
   if(!['GET','HEAD'].includes(request.method)&&request.body){
     const reader=request.body.getReader(),chunks:Uint8Array[]=[];
-    const limit=path==='/api/photo'?9*1024*1024:1024*1024;let length=0;
+    // A day's SLA aggregate retains the other units and their driver evidence.
+    // Its expanded JSON can exceed the XLSX size by several times.
+    const limit=path==='/api/photo'?9*1024*1024:path==='/api/sla'?8*1024*1024:1024*1024;let length=0;
     while(true){const next=await reader.read();if(next.done)break;length+=next.value.length;
       if(length>limit){await reader.cancel();return new Response('Envio acima do limite.',{status:413,headers:cors})}chunks.push(next.value)}
     body=new Uint8Array(length);let offset=0;for(const chunk of chunks){body.set(chunk,offset);offset+=chunk.length}
