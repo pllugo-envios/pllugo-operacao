@@ -61,9 +61,9 @@ export function compileSlaQuery(q:any,scope?:UnitScope){
   values.push(JSON.stringify(q.rows));const body='$'+values.length;
   if(op==='update'){
    if(q.rows.length!==1||q.filters.length!==1||q.filters[0].column!=='id'||q.filters[0].op!=='eq')return fail();
-   text=`UPDATE ${table} t SET ${finalColumns.map(c=>ident(c)+'=r.'+ident(c)).join(',')} FROM jsonb_populate_recordset(NULL::${table},${body}::jsonb) r${filter}`;
+   text=`UPDATE ${table} t SET ${finalColumns.map(c=>ident(c)+'=r.'+ident(c)).join(',')} FROM jsonb_populate_recordset(NULL::${table},${body}::text::jsonb) r${filter}`;
   }else{
-   text=`INSERT INTO ${table} AS t (${finalColumns.map(ident).join(',')}) SELECT ${finalColumns.map(ident).join(',')} FROM jsonb_populate_recordset(NULL::${table},${body}::jsonb)`;
+   text=`INSERT INTO ${table} AS t (${finalColumns.map(ident).join(',')}) SELECT ${finalColumns.map(ident).join(',')} FROM jsonb_populate_recordset(NULL::${table},${body}::text::jsonb)`;
    if(op==='upsert'){if(typeof q.conflict!=='string')return fail();const conflict=q.conflict.split(',');conflict.forEach(ident);if(!conflict.length||conflict.some((c:string)=>!finalColumns.includes(c)))return fail();const changed=finalColumns.filter(c=>!conflict.includes(c));text+=' ON CONFLICT ('+conflict.map(ident).join(',')+') '+(changed.length?'DO UPDATE SET '+changed.map(c=>ident(c)+'=EXCLUDED.'+ident(c)).join(','):'DO NOTHING');}
   }
   if(q.returning)text+=' RETURNING '+select(q.columns||'*');
