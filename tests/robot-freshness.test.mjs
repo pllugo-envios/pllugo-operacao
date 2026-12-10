@@ -6,13 +6,13 @@ import ts from 'typescript';
 const source=await readFile('modules/sla/source.html','utf8');
 const code=[...source.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(m=>m[1]).sort((a,b)=>b.length-a.length)[0];
 const tree=ts.createSourceFile('sla.js',code,ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);
-const names=['robotLocalFlow','robotLocalRequestActive','robotLocalResolveButton','robotImportOverdue','robotImportInfo','refreshRobotPanel','robotTimeAgo'];
+const names=['applyRobotManualImports','robotLocalFlow','robotLocalRequestActive','robotLocalResolveButton','robotImportOverdue','robotImportInfo','refreshRobotPanel','robotTimeAgo'];
 const functions=tree.statements.filter(n=>ts.isFunctionDeclaration(n)&&names.includes(n.name?.text)).map(n=>n.getText(tree)).join('\n');
 const now=Date.parse('2026-12-02T14:00:00-03:00');
-function harness(rows=[]){
+function harness(rows=[],receipts=[]){
  const body={innerHTML:''},badge={style:{},title:''};let queries=0;
  class Clock extends Date {static now(){return now}}
- const scope={Date:Clock,Intl,Number,NaN,robotHasAccess:true,robotPanelBusy:false,robotAccessEpoch:1,robotLoginPending:new Set(),robotDailyLoginDue:()=>false,robotStartableFlow:()=>false,robotLiveUrl:()=>null,escapeHTML:v=>String(v),$:s=>s==='#robot-panel-body'?body:badge,sb:{from(table){queries++;if(table==='robot_local_requests')return{select(){return this},in(){return this},order(){return this},limit:async()=>({data:[],error:null})};assert.equal(table,'robot_flow_status');return {select(){return this},order(column){return column==='name'?Promise.resolve({data:rows,error:null}):this}}}}};
+ const scope={Date:Clock,Intl,Number,NaN,robotHasAccess:true,robotPanelBusy:false,robotAccessEpoch:1,robotLoginPending:new Set(),robotDailyLoginDue:()=>false,robotStartableFlow:()=>false,robotLiveUrl:()=>null,escapeHTML:v=>String(v),$:s=>s==='#robot-panel-body'?body:badge,sb:{from(table){queries++;if(table==='robot_manual_import_status')return{select:async()=>({data:receipts,error:null})};if(table==='robot_local_requests')return{select(){return this},in(){return this},order(){return this},limit:async()=>({data:[],error:null})};assert.equal(table,'robot_flow_status');return {select(){return this},order(column){return column==='name'?Promise.resolve({data:rows,error:null}):this}}}}};
  vm.createContext(scope);vm.runInContext(functions,scope);return {scope,body,badge,queries:()=>queries};
 }
 test('alerta somente após uma hora desde a última importação confirmada',()=>{
@@ -26,7 +26,7 @@ test('tentativa recente, login e atualização em andamento não escondem dados 
 test('sinal amarelo identifica relatórios antigos, inclusive importação manual pausada, sem solicitar execução',async()=>{
  const flow={name:'iMile — Mauá',id:'imile-ofd-maua',status:'completed',enabled:false,message:'Importação manual. Dados importados no dashboard.',last_import_at:new Date(now-3600001).toISOString(),last_report_date:'2026-12-02',finished_at:new Date(now-60000).toISOString()};
  const h=harness([flow,{...flow,name:'Anjun — Ribeirão Pires',id:'anjun-entrada-rbp',enabled:true,last_import_at:new Date(now-300000).toISOString()}]);await h.scope.refreshRobotPanel();
- assert.equal(h.badge.style.display,'');assert.equal(h.badge.style.backgroundColor,'#d98309');assert.equal(h.queries(),1);
+ assert.equal(h.badge.style.display,'');assert.equal(h.badge.style.backgroundColor,'#d98309');assert.equal(h.queries(),2);
  assert.equal((h.body.innerHTML.match(/class="robot-import-warning"/g)||[]).length,1);assert.match(h.body.innerHTML,/Mais de 1h sem atualização/);assert.match(h.body.innerHTML,/Atualização automática pausada/);
 });
 test('erro continua vermelho; atualização bem-sucedida remove o aviso de tempo',async()=>{
@@ -51,4 +51,12 @@ test('Chrome local mantém as quatro fontes visíveis com nuvem desligada, sem r
  assert.equal((h.body.innerHTML.match(/Chrome local ·/g)||[]).length,4);assert.doesNotMatch(h.body.innerHTML,/Manual ·|Atualização automática pausada|data-robot-login|data-robot-mobile/);
  rows[3].status='needs_attention';await h.scope.refreshRobotPanel();assert.equal(h.badge.style.backgroundColor,'#e5484d');assert.match(h.body.innerHTML,/data-robot-local="anjun-entrada-rbp"/);assert.match(h.body.innerHTML,/valide no Chrome para continuar/);
  rows[3].status='running';rows[3].started_at=new Date(now-30000).toISOString();await h.scope.refreshRobotPanel();assert.match(h.body.innerHTML,/Atualizando no Chrome local/);
+});
+
+test('manual confirmado remove aviso antigo sem encerrar login pendente; automático mais recente tem prioridade',async()=>{
+ const flow={id:'imile-ofd-rbp',name:'iMile Ribeirão',schedule:{execution:'local_chrome'},enabled:false,status:'needs_attention',run_id:'active-login',last_import_at:new Date(now-7200000).toISOString(),last_report_date:'2026-12-01'};
+ const receipt={flow_id:flow.id,report_date:'2026-12-02',imported_at:new Date(now-300000).toISOString()},h=harness([flow],[receipt]);
+ await h.scope.refreshRobotPanel();assert.doesNotMatch(h.body.innerHTML,/Mais de 1h sem atualização/);assert.match(h.body.innerHTML,/Última importação manual: 02\/12\/2026, 13:55/);assert.match(h.body.innerHTML,/data-robot-local="imile-ofd-rbp"/);assert.equal(h.badge.style.backgroundColor,'#e5484d');
+ const merged=h.scope.applyRobotManualImports([flow],[receipt])[0];assert.equal(merged.run_id,'active-login');assert.equal(merged.status,'needs_attention');assert.equal(merged.last_import_method,'manual');
+ flow.last_import_at=new Date(now).toISOString();const automatic=h.scope.applyRobotManualImports([flow],[receipt])[0];assert.equal(automatic,flow);assert.equal(automatic.last_import_method,undefined);
 });

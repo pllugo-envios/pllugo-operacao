@@ -3108,15 +3108,15 @@ async function upsertOrderKnowledge(knowledgeList) {
       for (const part of chunkImportRows(normalizeRowsForColumns(operationalOrders, operationalFields), 500)) {
         const { error } = await sb.from('operational_orders').upsert(part, { onConflict: 'source,operational_date,order_key' });
         if (error) {
-          console.warn('operational_orders não recebeu detalhamento auxiliar:', error);
-          break;
+          throw error;
         }
         batchOperational += part.length;
       }
-      await sb.from('import_batches').update({
+      const confirmedBatch = await sb.from('import_batches').update({
         status: 'success',
         metadata: { granular_base: true, events: batchEvents, orders: batchOrders, operational_orders: batchOperational },
       }).eq('id', batchId);
+      if (confirmedBatch.error) throw confirmedBatch.error;
     } catch (e) {
       try {
         await sb.from('import_batches').update({
@@ -3193,6 +3193,18 @@ function setImportStatus(msg, kind) {
   text.textContent = msg;
 }
 
+function manualImportTargets(results, knowledge) {
+  const targets = new Map();
+  for (const result of results) for (const [unit, value] of Object.entries(result.data.by_unit || {})) {
+    let flow;
+    if (result.source === 'imile' && ['maua','maua2','rbp'].includes(unit)) flow = 'imile-ofd-' + unit;
+    if (result.source === 'anjun' && unit === 'rbp') flow = 'anjun-entrada-rbp';
+    if (result.source === 'jt' && ['maua','rbp'].includes(unit) && knowledge.some(k => k.reportKind === 'jt_delivery_monitoring' && k.operationalOrders.some(o => o.unit === unit && o.operational_date === result.date))) flow = unit === 'maua' ? 'jms-sla-motorista' : 'jms-sla-motorista-rbp';
+    if (flow) targets.set(flow + '|' + result.date, {flow_id:flow,report_date:result.date,total:value.total,delivered:value.entregues,pending:value.pendentes});
+  }
+  return [...targets.values()];
+}
+
 async function handleFilesSelected(fileList) {
   const files = Array.from(fileList || []);
   if (!files.length) return;
@@ -3264,12 +3276,20 @@ async function handleFilesSelected(fileList) {
     }
     setImportStatus(`Enviando ${finalResults.length} dia(s) e ${allKnowledge.length} base(s) granular(es) pro banco...`, 'busy');
     if (finalResults.length) await upsertResults(finalResults);
-    let granularSummary = null;
+    let granularSummary = null, granularFailed = false;
     if (allKnowledge.length) {
       try {
         granularSummary = await upsertOrderKnowledge(allKnowledge);
       } catch (granularError) {
+        granularFailed = true;
         warnings.push(`base granular não gravada (${granularError.message || granularError}).`);
+      }
+    }
+    if (!granularFailed) {
+      const targets = manualImportTargets(finalResults, allKnowledge);
+      if (targets.length) {
+        const confirmation = await sb.rpc('robot_confirm_manual_import', {p_targets:targets,p_filenames:files.map(file=>file.name)});
+        if (confirmation.error) warnings.push('Dados gravados, mas o horário do Motor não foi confirmado. ' + (confirmation.error.message || 'Tente atualizar o painel.'));
       }
     }
 
@@ -3279,6 +3299,7 @@ async function handleFilesSelected(fileList) {
     DASH_DATA.generated_at = generated_at || new Date().toISOString();
     Object.assign(BASE_CACHE, { key: '', loading: false, loaded: false, error: null, orders: [], events: [], backlog: [], summary: null });
     await applyLoadedData();
+    void refreshRobotPanel();
 
     const summary = finalResults.map(r => `${r.source} ${r.date} (${r.data.sla}%)`).join(' · ');
     const granularText = granularSummary ? ` · Base granular: ${fmt(granularSummary.orders)} pedido(s), ${fmt(granularSummary.events)} evento(s)` : '';
@@ -6581,7 +6602,7 @@ function robotImportInfo(flow) {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(day) ? day.split('-').reverse().join('/') : null;
   // Em modo manual, a Anjun exibe a última importação mesmo após uma tentativa antiga de login.
   const local = robotLocalFlow(flow);
-  const manual = !local && (flow.enabled === false && flow.id === 'anjun-entrada-rbp' || flow.status === 'completed' && String(flow.message || '').startsWith('Importação manual.')) && imported;
+  const manual = (flow.last_import_method === 'manual' || !local && (flow.enabled === false && flow.id === 'anjun-entrada-rbp' || flow.status === 'completed' && String(flow.message || '').startsWith('Importação manual.'))) && imported;
   return {
     imported: imported ? (manual ? 'Última importação manual: ' : 'Última importação: ') + imported : 'Nenhuma importação confirmada',
     report: date ? 'Dados de ' + date : '',
@@ -6589,6 +6610,15 @@ function robotImportInfo(flow) {
     manual: manual ? 'Manual · ' + imported : '',
     local: local ? 'Chrome local' + (imported ? ' · ' + imported : ' · aguardando primeira importação') : '',
   };
+}
+
+function applyRobotManualImports(rows, receipts) {
+  const latest = new Map(receipts.map(receipt=>[receipt.flow_id,receipt]));
+  return rows.map(flow=>{
+    const receipt=latest.get(flow.id);
+    return receipt && Date.parse(receipt.imported_at) >= (Date.parse(flow.last_import_at)||0)
+      ? {...flow,last_import_at:receipt.imported_at,last_report_date:receipt.report_date,last_import_method:'manual'} : flow;
+  });
 }
 
 function robotImportOverdue(flow, now = Date.now()) {
@@ -6620,7 +6650,10 @@ async function refreshRobotPanel() {
     const { data, error } = await sb.from('robot_flow_status').select('*').order('system').order('name');
     if (epoch !== robotAccessEpoch || !robotHasAccess) return;
     if (error) throw error;
-    const rows = (data || []).filter(flow => flow.enabled !== false || !!robotImportInfo(flow).manual || robotLocalFlow(flow));
+    const manual = await sb.from('robot_manual_import_status').select('flow_id,report_date,imported_at');
+    if (epoch !== robotAccessEpoch || !robotHasAccess) return;
+    if (manual.error) throw manual.error;
+    const rows = applyRobotManualImports(data || [],manual.data || []).filter(flow => flow.enabled !== false || !!robotImportInfo(flow).manual || robotLocalFlow(flow));
     let localRequests=[];if(rows.some(robotLocalFlow)){const requests=await sb.from('robot_local_requests').select('flow_id,status,message,requested_at,started_at').in('status',['pending','processing']).order('requested_at',{ascending:false}).limit(20);if(!requests.error)localRequests=requests.data||[];}
     if(epoch!==robotAccessEpoch||!robotHasAccess)return;
     const waiting = f => f.status === 'running' && f.message === 'Aguardando verificação de login.';
@@ -6640,7 +6673,7 @@ async function refreshRobotPanel() {
       const dotColor = needsHuman(f) ? '#e5484d' : overdue ? '#d98309' : (f.enabled !== false || info.local) && f.status === 'running' ? '#f5a623' : '#30a46c';
       const warning = overdue ? '<div><span class="robot-import-warning" role="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>Mais de 1h sem atualização</span></div>' : '';
       const live = !info.local && f.enabled !== false && f.status === 'running' && !stale(f) ? robotLiveUrl(f.live_view_url) : null;
-      const label = info.local ? (waiting(f) || f.status === 'needs_attention' ? 'Validar no Chrome do computador local' : needsHuman(f) ? 'Falha na última tentativa local' : f.status === 'running' ? 'Atualizando no Chrome local' : info.local) : info.manual || (f.message?.startsWith('Acesso validado;') && !robotDailyLoginDue(f) ? 'Acesso validado hoje' : stale(f) ? 'Execução interrompida; aguardando retomada automática' : needsHuman(f) ? (f.error?.startsWith('Execução interrompida') ? 'Tentativa interrompida; retomada automática' : 'Falha na última tentativa') : f.finished_at ? robotTimeAgo(f.finished_at) : f.status === 'running' ? 'Em execução' : 'Nunca rodou');
+      const label = info.manual || (info.local ? (waiting(f) || f.status === 'needs_attention' ? 'Validar no Chrome do computador local' : needsHuman(f) ? 'Falha na última tentativa local' : f.status === 'running' ? 'Atualizando no Chrome local' : info.local) : (f.message?.startsWith('Acesso validado;') && !robotDailyLoginDue(f) ? 'Acesso validado hoje' : stale(f) ? 'Execução interrompida; aguardando retomada automática' : needsHuman(f) ? (f.error?.startsWith('Execução interrompida') ? 'Tentativa interrompida; retomada automática' : 'Falha na última tentativa') : f.finished_at ? robotTimeAgo(f.finished_at) : f.status === 'running' ? 'Em execução' : 'Nunca rodou'));
       const canStart = !info.local && f.enabled !== false && robotStartableFlow(f.id) && (robotDailyLoginDue(f) || stale(f) || f.status === 'error' || f.status === 'needs_attention');
       const localRequest=localRequests.find(r=>r.flow_id===f.id&&robotLocalRequestActive(r));
       const localResolve=info.local&&['anjun-entrada-rbp','imile-ofd-maua','imile-ofd-maua2','imile-ofd-rbp'].includes(f.id)&&(needsHuman(f)||overdue||localRequest||robotLoginPending.has(f.id));
