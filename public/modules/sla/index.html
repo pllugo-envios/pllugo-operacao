@@ -3056,6 +3056,43 @@ async function fetchExistingByDates(table, dates) {
   return out;
 }
 
+function mergeManualMonitoringHistory(previous, incoming) {
+  if (!incoming.length) return [];
+  const { source, unit, operational_date: day } = incoming[0];
+  if (source !== 'J&T' || !['maua', 'rbp'].includes(unit) || [...previous, ...incoming].some(o => o.source !== source || o.unit !== unit || o.operational_date !== day || !o.order_key)) throw Error('Histórico contém outra unidade ou data. Nenhum dado foi gravado.');
+  const latest = (a, b) => !a ? b : !b ? a : Date.parse(a) > Date.parse(b) ? a : b;
+  const merged = new Map(previous.map(o => [o.order_key, { ...o }]));
+  for (const row of incoming) {
+    const old = merged.get(row.order_key), value = { ...old, ...row };
+    for (const field of ['delivered_at', 'ofd_at', 'last_event_at']) value[field] = latest(old?.[field], row[field]);
+    value.occurrence_type = row.occurrence_type ?? old?.occurrence_type;
+    value.operational_status = value.delivered_at ? 'delivered' : value.occurrence_type ? 'problem' : value.ofd_at ? 'in_route' : 'unknown';
+    value.same_day_success = !!value.delivered_at && dateOnlySaoPauloValue(value.delivered_at) === day;
+    merged.set(row.order_key, value);
+  }
+  return [...merged.values()];
+}
+
+async function reconcileManualMonitoringHistory(knowledgeList) {
+  const today = saoPauloToday();
+  for (const knowledge of knowledgeList) {
+    if (knowledge.reportKind !== 'jt_delivery_monitoring') continue;
+    const groups = new Map(), current = [];
+    for (const row of knowledge.operationalOrders) {
+      if (row.operational_date >= today) { current.push(row); continue; }
+      const key = row.unit + '|' + row.operational_date;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(row);
+    }
+    for (const rows of groups.values()) {
+      const {unit, operational_date: day} = rows[0];
+      const previous = await fetchAllRows('operational_orders', q => q.eq('source', 'J&T').eq('unit', unit).eq('operational_date', day).order('order_key'));
+      current.push(...mergeManualMonitoringHistory(previous, rows));
+    }
+    knowledge.operationalOrders = current;
+  }
+}
+
 async function upsertResults(results) {
   const dayRows = [];
   const driverRows = [];
@@ -3369,6 +3406,14 @@ async function handleFilesSelected(fileList) {
   }
 
   try {
+    // Re-exported historical cohorts may omit packages dispatched again later.
+    // Keep the known orders and the midnight cutoff before writing summaries.
+    await reconcileManualMonitoringHistory(allKnowledge);
+    for (const r of buildMonitoringDayResults(allKnowledge)) {
+      const index = finalResults.findIndex(value => value.date === r.date && value.source === r.source);
+      if (index >= 0) finalResults[index] = mergeResultInBatch(finalResults[index], r);
+      else finalResults.push(r);
+    }
     setImportStatus(`Enviando ${finalResults.length} dia(s) e ${allKnowledge.length} base(s) granular(es) pro banco...`, 'busy');
     if (finalResults.length) await upsertResults(finalResults);
     let granularSummary = null;
