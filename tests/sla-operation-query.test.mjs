@@ -13,6 +13,7 @@ test('conta somente entrega no dia da rota, deduplica pedidos e conserva o recor
  await db.exec(`CREATE TABLE orders(source text,unit text,order_key text,last_driver_name text,last_ofd_at timestamptz,last_delivered_at timestamptz);
  CREATE TABLE operational_orders(source text,unit text,order_key text,driver_name text,operational_date date,ofd_at timestamptz,occurrence_type text);
  CREATE TABLE sla_days(date date,source text,total int,entregues int,pendentes int,problematicos int,sla numeric,sla_sameday numeric,desconsiderados int,desconsiderados_pedidos jsonb,by_unit jsonb,updated_at timestamptz);
+ CREATE TABLE order_events(source text,unit text,order_key text,event_type text,event_at timestamptz,driver_name text);
  INSERT INTO orders VALUES
  ('anjun','rbp','OLD','Ana','2026-11-01T10:00-03:00','2026-11-02T00:01-03:00'),
  ('anjun','rbp','NEW','Ana','2026-11-02T10:00-03:00','2026-11-02T23:59:59-03:00'),
@@ -49,7 +50,8 @@ test('período de vários dias mantém corte diário, fuso brasileiro, reexpedi�
  const db=new PGlite();try{
  await db.exec(`CREATE TABLE orders(source text,unit text,order_key text,last_driver_name text,last_ofd_at timestamptz,last_delivered_at timestamptz);
  CREATE TABLE operational_orders(source text,unit text,order_key text,driver_name text,operational_date date,ofd_at timestamptz,delivered_at timestamptz,occurrence_type text);
- CREATE TABLE sla_days(date date,source text,by_unit jsonb);
+ CREATE TABLE sla_days(date date,source text,by_unit jsonb,updated_at timestamptz);
+ CREATE TABLE order_events(source text,unit text,order_key text,event_type text,event_at timestamptz,driver_name text);
  INSERT INTO orders VALUES
  ('jt','maua','LATE','Ana','2026-11-02T10:00-03:00','2026-11-03T10:00-03:00'),
  ('jt','maua','MIDNIGHT','Ana','2026-11-02T10:00-03:00','2026-11-03T03:00:00Z'),
@@ -83,5 +85,23 @@ test('período de vários dias mantém corte diário, fuso brasileiro, reexpedi�
  assert.ok(!all.rows.some(r=>['Outro','Motorista antigo','Nome na assinatura','Sem rota'].includes(r.driver_name)));
  assert.ok(all.rows.every(r=>r.total===r.delivered+r.pending&&r.delivered<=r.total));
  assert.equal((await db.query('SELECT count(*)::int n FROM operational_orders')).rows[0].n,12);
+ }finally{await db.close()}
+});
+
+test('Anjun preserva a rota antiga ao reimportar coorte reexpedida e deduplica eventos sem somar entregas tardias',async()=>{
+ const db=new PGlite();try{
+ await db.exec(`CREATE TABLE orders(source text,unit text,order_key text,last_driver_name text,last_ofd_at timestamptz,last_delivered_at timestamptz);
+ CREATE TABLE operational_orders(source text,unit text,order_key text,driver_name text,operational_date date,ofd_at timestamptz,delivered_at timestamptz,occurrence_type text);
+ CREATE TABLE sla_days(date date,source text,by_unit jsonb,updated_at timestamptz);
+ CREATE TABLE order_events(source text,unit text,order_key text,event_type text,event_at timestamptz,driver_name text);
+ INSERT INTO orders VALUES('anjun','rbp','NEXT','Atual','2026-11-03T10:00-03:00','2026-11-03T16:00-03:00'),('anjun','rbp','KNOWN','Atual','2026-11-03T10:00-03:00','2026-11-03T16:00-03:00');
+ INSERT INTO operational_orders VALUES('Anjun','rbp','NEXT','Atual','2026-11-02','2026-11-03T10:00-03:00','2026-11-03T16:00-03:00',NULL),('Anjun','rbp','KNOWN','Atual','2026-11-02','2026-11-03T10:00-03:00','2026-11-03T16:00-03:00',NULL);
+ INSERT INTO order_events VALUES
+ ('anjun','rbp','NEXT','ofd','2026-11-02T10:00-03:00','Motorista antigo'),('anjun','rbp','NEXT','ofd','2026-11-02T10:00-03:00','Motorista antigo'),
+ ('anjun','rbp','KNOWN','ofd','2026-11-02T10:00-03:00','Motorista antigo'),('anjun','rbp','KNOWN','delivered','2026-11-02T16:00-03:00','Motorista antigo'),
+ ('anjun','maua','FOREIGN','ofd','2026-11-02T10:00-03:00','Motorista de outra unidade'),('anjun','maua','FOREIGN','delivered','2026-11-02T16:00-03:00','Motorista de outra unidade');`);
+ const c=compileSlaQuery(request(),{isAdmin:false,units:['rbp'],allUnits:false});const data=slaResult((await db.query(c.text,c.values)).rows,c).data;
+ assert.equal(data.rows.length,1);assert.deepEqual([data.rows[0].driver_name,data.rows[0].total,data.rows[0].delivered,data.rows[0].pending],['Motorista antigo',2,1,1]);
+ assert.equal((await db.query('SELECT count(*)::int n FROM order_events')).rows[0].n,6);
  }finally{await db.close()}
 });

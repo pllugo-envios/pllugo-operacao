@@ -2,11 +2,14 @@ import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {CLIENTS,clientSlug,clientLogo} from '../lib/clients.ts';
 import {createBrandMarkup} from '../lib/brand-markup.ts';
 import {includeAnjun} from './build-sla-anjun.mjs';
+import {build} from 'esbuild';
 export async function buildSla(){
  let html=includeAnjun(await readFile('modules/sla/source.html','utf8'));
  const brandCatalog=Object.fromEntries(CLIENTS.map(name=>[name,{slug:clientSlug(name),logo:'../../'+clientLogo(name).replace(/^\//,'')}]));
  const replace=(from,to)=>{if(!html.includes(from))throw Error('SLA integration anchor changed: '+from.slice(0,80));html=html.replace(from,to)};
  replace('/* SLA_OPERATION_MODULE */',await readFile('modules/sla/operation.js','utf8'));
+ const anjun=await build({entryPoints:['lib/anjun-import.js'],bundle:true,write:false,format:'iife',globalName:'pllugoAnjunImport',platform:'browser',target:['es2020']});
+ replace('/* SLA_ANJUN_IMPORT_MODULE */',anjun.outputFiles[0].text);
  replace('</head>','<style>'+await readFile('modules/sla/operation.css','utf8')+'</style></head>');
  replace('<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1"></script>','<script src="vendor/chart-4.4.1.js"></script>');
  replace('<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>','');

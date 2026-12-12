@@ -1999,6 +1999,7 @@ function orderEventKey(source, orderKey, eventType, eventAt, driverKey, detail) 
 
 function detectOrderKnowledgeReport(filename, rows) {
   if (!rows || !rows.length) return null;
+  if (pllugoAnjunImport.matchesAnjunReport(rows)) return 'anjun_received_cohort';
   const headers = Object.keys(rows[0]);
   const normalized = headers.map(h => normalizeSearchText(h).toLowerCase());
   const name = normalizeSearchText(filename).toLowerCase();
@@ -2011,6 +2012,7 @@ function detectOrderKnowledgeReport(filename, rows) {
 }
 
 function buildOrderKnowledge(filename, rows) {
+  if (pllugoAnjunImport.matchesAnjunReport(rows)) return pllugoAnjunImport.buildAnjunKnowledge(filename, rows);
   const reportKind = detectOrderKnowledgeReport(filename, rows);
   if (!reportKind) return { reportKind: null, filename, rowCount: rows.length, orders: [], events: [], operationalOrders: [] };
   const headers = Object.keys(rows[0] || {});
@@ -2925,7 +2927,8 @@ function mergeManualMonitoringHistory(previous, incoming) {
 async function reconcileManualMonitoringHistory(knowledgeList) {
   const today = saoPauloToday();
   for (const knowledge of knowledgeList) {
-    if (knowledge.reportKind !== 'jt_delivery_monitoring') continue;
+    if (!['jt_delivery_monitoring', 'anjun_received_cohort'].includes(knowledge.reportKind)) continue;
+    const anjun = knowledge.reportKind === 'anjun_received_cohort';
     const groups = new Map(), current = [];
     for (const row of knowledge.operationalOrders) {
       if (row.operational_date >= today) { current.push(row); continue; }
@@ -2935,11 +2938,15 @@ async function reconcileManualMonitoringHistory(knowledgeList) {
     }
     for (const rows of groups.values()) {
       const {unit, operational_date: day} = rows[0];
-      const previous = await fetchAllRows('operational_orders', q => q.eq('source', 'J&T').eq('unit', unit).eq('operational_date', day).order('order_key'));
-      current.push(...mergeManualMonitoringHistory(previous, rows));
+      const previous = await fetchAllRows('operational_orders', q => q.eq('source', anjun ? 'Anjun' : 'J&T').eq('unit', unit).eq('operational_date', day).order('order_key'));
+      current.push(...(anjun ? pllugoAnjunImport.mergeAnjunHistory(previous, rows) : mergeManualMonitoringHistory(previous, rows)));
     }
     knowledge.operationalOrders = current;
   }
+}
+
+function buildManualDayResults(knowledgeList) {
+  return [...buildMonitoringDayResults(knowledgeList), ...pllugoAnjunImport.anjunDashboardResults(knowledgeList)];
 }
 
 async function upsertResults(results) {
@@ -3072,9 +3079,10 @@ async function upsertOrderKnowledge(knowledgeList) {
   for (const k of knowledgeList) {
     if (!k.reportKind || (!k.orders.length && !k.events.length && !k.operationalOrders.length)) continue;
     let batchId = null;
-    const reportDate = eventReportDate(k.events);
+    const anjun = k.reportKind === 'anjun_received_cohort';
+    const reportDate = anjun ? k.reportDate : eventReportDate(k.events);
     const batchRow = {
-      source: k.reportKind,
+      source: anjun ? 'anjun' : k.reportKind,
       filename: k.filename,
       report_date: reportDate,
       row_count: k.rowCount || 0,
@@ -3082,7 +3090,7 @@ async function upsertOrderKnowledge(knowledgeList) {
       order_rows: k.orders.length || 0,
       aggregate_rows: 0,
       status: 'processing',
-      metadata: { granular_base: true, events: k.events.length },
+      metadata: { ...k.metadata, granular_base: true, events: k.events.length },
     };
     const { data: batchData, error: batchError } = await sb.from('import_batches').insert([batchRow]).select('id').single();
     if (batchError) throw batchError;
@@ -3090,8 +3098,16 @@ async function upsertOrderKnowledge(knowledgeList) {
 
     let batchOrders = 0, batchEvents = 0, batchOperational = 0;
     try {
-      const orderFields = k.reportKind === 'jt_receiving' ? receivingOrderFields : deliveryOrderFields;
-      for (const part of chunkImportRows(normalizeRowsForColumns(k.orders, orderFields), 500)) {
+      const orderFields = anjun ? [...new Set([...receivingOrderFields, ...deliveryOrderFields])] : k.reportKind === 'jt_receiving' ? receivingOrderFields : deliveryOrderFields;
+      let orderRows = k.orders;
+      if (anjun) {
+        const existing = [];
+        for (const keys of chunkArray(k.orders.map(order => order.order_key), 200)) {
+          existing.push(...await fetchAllRows('orders', q => q.eq('source', 'anjun').eq('unit', 'rbp').in('order_key', keys)));
+        }
+        orderRows = pllugoAnjunImport.mergeAnjunCurrentOrders(existing, k.orders);
+      }
+      for (const part of chunkImportRows(normalizeRowsForColumns(orderRows, orderFields), 500)) {
         const { error } = await sb.from('orders').upsert(part, { onConflict: 'source,order_key' });
         if (error) throw error;
         orderCount += part.length;
@@ -3222,8 +3238,8 @@ async function handleFilesSelected(fileList) {
       const ws = wb.Sheets[wb.SheetNames[0]];
       const rows = XLSX.utils.sheet_to_json(ws, { defval: null, raw: false });
       const knowledge = buildOrderKnowledge(file.name, rows);
-      if (knowledge.reportKind) allKnowledge.push(knowledge);
       const results = classifyAndProcess(file.name, rows);
+      if (knowledge.reportKind) allKnowledge.push(knowledge);
       if (!results.length) {
         if (!knowledge.reportKind) warnings.push(`${file.name}: não reconhecido ou sem data identificável.`);
         continue;
@@ -3247,7 +3263,7 @@ async function handleFilesSelected(fileList) {
     const key = `${r.date}|${r.source}`;
     byKey.set(key, mergeResultInBatch(byKey.get(key), r));
   }
-  for (const r of buildMonitoringDayResults(allKnowledge)) {
+  for (const r of buildManualDayResults(allKnowledge)) {
     const key = `${r.date}|${r.source}`;
     byKey.set(key, mergeResultInBatch(byKey.get(key), r));
   }
@@ -3269,7 +3285,7 @@ async function handleFilesSelected(fileList) {
     // Re-exported historical cohorts may omit packages dispatched again later.
     // Keep the known orders and the midnight cutoff before writing summaries.
     await reconcileManualMonitoringHistory(allKnowledge);
-    for (const r of buildMonitoringDayResults(allKnowledge)) {
+    for (const r of buildManualDayResults(allKnowledge)) {
       const index = finalResults.findIndex(value => value.date === r.date && value.source === r.source);
       if (index >= 0) finalResults[index] = mergeResultInBatch(finalResults[index], r);
       else finalResults.push(r);
@@ -3298,10 +3314,11 @@ async function handleFilesSelected(fileList) {
     DASH_DATA.history = history;
     DASH_DATA.generated_at = generated_at || new Date().toISOString();
     Object.assign(BASE_CACHE, { key: '', loading: false, loaded: false, error: null, orders: [], events: [], backlog: [], summary: null });
+    if (typeof clearOperationCache === 'function') clearOperationCache();
     await applyLoadedData();
     void refreshRobotPanel();
 
-    const summary = finalResults.map(r => `${r.source} ${r.date} (${r.data.sla}%)`).join(' · ');
+    const summary = finalResults.map(r => `${r.source} ${r.date}${r.source === 'anjun' ? '' : ` (${r.data.sla}%)`}`).join(' · ');
     const granularText = granularSummary ? ` · Base granular: ${fmt(granularSummary.orders)} pedido(s), ${fmt(granularSummary.events)} evento(s)` : '';
     setImportStatus(`Atualizado: ${finalResults.length} dia(s)${summary ? ' — ' + summary : ''}${granularText}` + (warnings.length ? ` | Avisos: ${warnings.join(' ')}` : ''), warnings.length ? 'busy' : 'ok');
   } catch (e) {
@@ -3443,6 +3460,7 @@ function unitMapForDay(day) {
 
 let state = { mode: 'geral', operationView: 'motoristas', period: 1, customDay: null, customStart: null, customEnd: null, carrier: 'pllugo', unit: 'all', selectedDriver: null, sort: { col: 'pendentes', dir: 'desc' } };
 /* SLA_OPERATION_MODULE */
+/* SLA_ANJUN_IMPORT_MODULE */
 let charts = { sla: null, vol: null, detail: null };
 
 function dateInRange(d) {

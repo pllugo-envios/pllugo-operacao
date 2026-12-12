@@ -2149,6 +2149,7 @@ function orderEventKey(source, orderKey, eventType, eventAt, driverKey, detail) 
 
 function detectOrderKnowledgeReport(filename, rows) {
   if (!rows || !rows.length) return null;
+  if (pllugoAnjunImport.matchesAnjunReport(rows)) return 'anjun_received_cohort';
   const headers = Object.keys(rows[0]);
   const normalized = headers.map(h => normalizeSearchText(h).toLowerCase());
   const name = normalizeSearchText(filename).toLowerCase();
@@ -2161,6 +2162,7 @@ function detectOrderKnowledgeReport(filename, rows) {
 }
 
 function buildOrderKnowledge(filename, rows) {
+  if (pllugoAnjunImport.matchesAnjunReport(rows)) return pllugoAnjunImport.buildAnjunKnowledge(filename, rows);
   const reportKind = detectOrderKnowledgeReport(filename, rows);
   if (!reportKind) return { reportKind: null, filename, rowCount: rows.length, orders: [], events: [], operationalOrders: [] };
   const headers = Object.keys(rows[0] || {});
@@ -2657,7 +2659,7 @@ function processImile(rows) {
 // Retorna lista de {source, date, data} pra um arquivo.
 // ──────────────────────────────────────────────
 function classifyAndProcess(filename, rows) {
-  if(/anjun/i.test(String(filename)) || (rows[0] && 'Número do Waybill' in rows[0] && 'Ponto Responsável' in rows[0]))throw Error('Use o fluxo automático Anjun — Ribeirão Pires no Motor de dados. Ele valida ponto, data e remessas antes da importação.');
+  if(pllugoAnjunImport.matchesAnjunReport(rows))return pllugoAnjunImport.anjunDashboardResults([pllugoAnjunImport.buildAnjunKnowledge(filename,rows)]);
   const name = lc(filename);
   const results = [];
   const knowledgeKind = detectOrderKnowledgeReport(filename, rows);
@@ -3076,7 +3078,8 @@ function mergeManualMonitoringHistory(previous, incoming) {
 async function reconcileManualMonitoringHistory(knowledgeList) {
   const today = saoPauloToday();
   for (const knowledge of knowledgeList) {
-    if (knowledge.reportKind !== 'jt_delivery_monitoring') continue;
+    if (!['jt_delivery_monitoring', 'anjun_received_cohort'].includes(knowledge.reportKind)) continue;
+    const anjun = knowledge.reportKind === 'anjun_received_cohort';
     const groups = new Map(), current = [];
     for (const row of knowledge.operationalOrders) {
       if (row.operational_date >= today) { current.push(row); continue; }
@@ -3086,11 +3089,15 @@ async function reconcileManualMonitoringHistory(knowledgeList) {
     }
     for (const rows of groups.values()) {
       const {unit, operational_date: day} = rows[0];
-      const previous = await fetchAllRows('operational_orders', q => q.eq('source', 'J&T').eq('unit', unit).eq('operational_date', day).order('order_key'));
-      current.push(...mergeManualMonitoringHistory(previous, rows));
+      const previous = await fetchAllRows('operational_orders', q => q.eq('source', anjun ? 'Anjun' : 'J&T').eq('unit', unit).eq('operational_date', day).order('order_key'));
+      current.push(...(anjun ? pllugoAnjunImport.mergeAnjunHistory(previous, rows) : mergeManualMonitoringHistory(previous, rows)));
     }
     knowledge.operationalOrders = current;
   }
+}
+
+function buildManualDayResults(knowledgeList) {
+  return [...buildMonitoringDayResults(knowledgeList), ...pllugoAnjunImport.anjunDashboardResults(knowledgeList)];
 }
 
 async function upsertResults(results) {
@@ -3223,9 +3230,10 @@ async function upsertOrderKnowledge(knowledgeList) {
   for (const k of knowledgeList) {
     if (!k.reportKind || (!k.orders.length && !k.events.length && !k.operationalOrders.length)) continue;
     let batchId = null;
-    const reportDate = eventReportDate(k.events);
+    const anjun = k.reportKind === 'anjun_received_cohort';
+    const reportDate = anjun ? k.reportDate : eventReportDate(k.events);
     const batchRow = {
-      source: k.reportKind,
+      source: anjun ? 'anjun' : k.reportKind,
       filename: k.filename,
       report_date: reportDate,
       row_count: k.rowCount || 0,
@@ -3233,7 +3241,7 @@ async function upsertOrderKnowledge(knowledgeList) {
       order_rows: k.orders.length || 0,
       aggregate_rows: 0,
       status: 'processing',
-      metadata: { granular_base: true, events: k.events.length },
+      metadata: { ...k.metadata, granular_base: true, events: k.events.length },
     };
     const { data: batchData, error: batchError } = await sb.from('import_batches').insert([batchRow]).select('id').single();
     if (batchError) throw batchError;
@@ -3241,8 +3249,16 @@ async function upsertOrderKnowledge(knowledgeList) {
 
     let batchOrders = 0, batchEvents = 0, batchOperational = 0;
     try {
-      const orderFields = k.reportKind === 'jt_receiving' ? receivingOrderFields : deliveryOrderFields;
-      for (const part of chunkImportRows(normalizeRowsForColumns(k.orders, orderFields), 500)) {
+      const orderFields = anjun ? [...new Set([...receivingOrderFields, ...deliveryOrderFields])] : k.reportKind === 'jt_receiving' ? receivingOrderFields : deliveryOrderFields;
+      let orderRows = k.orders;
+      if (anjun) {
+        const existing = [];
+        for (const keys of chunkArray(k.orders.map(order => order.order_key), 200)) {
+          existing.push(...await fetchAllRows('orders', q => q.eq('source', 'anjun').eq('unit', 'rbp').in('order_key', keys)));
+        }
+        orderRows = pllugoAnjunImport.mergeAnjunCurrentOrders(existing, k.orders);
+      }
+      for (const part of chunkImportRows(normalizeRowsForColumns(orderRows, orderFields), 500)) {
         const { error } = await sb.from('orders').upsert(part, { onConflict: 'source,order_key' });
         if (error) throw error;
         orderCount += part.length;
@@ -3374,8 +3390,8 @@ async function handleFilesSelected(fileList) {
       const ws = wb.Sheets[wb.SheetNames[0]];
       const rows = XLSX.utils.sheet_to_json(ws, { defval: null, raw: false });
       const knowledge = buildOrderKnowledge(file.name, rows);
-      if (knowledge.reportKind) allKnowledge.push(knowledge);
       const results = classifyAndProcess(file.name, rows);
+      if (knowledge.reportKind) allKnowledge.push(knowledge);
       if (!results.length) {
         if (!knowledge.reportKind) warnings.push(`${file.name}: não reconhecido ou sem data identificável.`);
         continue;
@@ -3399,7 +3415,7 @@ async function handleFilesSelected(fileList) {
     const key = `${r.date}|${r.source}`;
     byKey.set(key, mergeResultInBatch(byKey.get(key), r));
   }
-  for (const r of buildMonitoringDayResults(allKnowledge)) {
+  for (const r of buildManualDayResults(allKnowledge)) {
     const key = `${r.date}|${r.source}`;
     byKey.set(key, mergeResultInBatch(byKey.get(key), r));
   }
@@ -3421,7 +3437,7 @@ async function handleFilesSelected(fileList) {
     // Re-exported historical cohorts may omit packages dispatched again later.
     // Keep the known orders and the midnight cutoff before writing summaries.
     await reconcileManualMonitoringHistory(allKnowledge);
-    for (const r of buildMonitoringDayResults(allKnowledge)) {
+    for (const r of buildManualDayResults(allKnowledge)) {
       const index = finalResults.findIndex(value => value.date === r.date && value.source === r.source);
       if (index >= 0) finalResults[index] = mergeResultInBatch(finalResults[index], r);
       else finalResults.push(r);
@@ -3450,10 +3466,11 @@ async function handleFilesSelected(fileList) {
     DASH_DATA.history = history;
     DASH_DATA.generated_at = generated_at || new Date().toISOString();
     Object.assign(BASE_CACHE, { key: '', loading: false, loaded: false, error: null, orders: [], events: [], backlog: [], summary: null });
+    if (typeof clearOperationCache === 'function') clearOperationCache();
     await applyLoadedData();
     void refreshRobotPanel();
 
-    const summary = finalResults.map(r => `${r.source} ${r.date} (${r.data.sla}%)`).join(' · ');
+    const summary = finalResults.map(r => `${r.source} ${r.date}${r.source === 'anjun' ? '' : ` (${r.data.sla}%)`}`).join(' · ');
     const granularText = granularSummary ? ` · Base granular: ${fmt(granularSummary.orders)} pedido(s), ${fmt(granularSummary.events)} evento(s)` : '';
     setImportStatus(`Atualizado: ${finalResults.length} dia(s)${summary ? ' — ' + summary : ''}${granularText}` + (warnings.length ? ` | Avisos: ${warnings.join(' ')}` : ''), warnings.length ? 'busy' : 'ok');
   } catch (e) {
@@ -3751,6 +3768,177 @@ if(typeof document!=='undefined'){
  $('#operation-retry')?.addEventListener('click',()=>renderOperationDashboard(true));
  setInterval(()=>{if(state.mode==='operacao'&&document.visibilityState!=='hidden')renderOperationDashboard();},60000);
 }
+
+"use strict";
+var pllugoAnjunImport = (() => {
+  var __defProp = Object.defineProperty;
+  var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+  var __getOwnPropNames = Object.getOwnPropertyNames;
+  var __hasOwnProp = Object.prototype.hasOwnProperty;
+  var __export = (target, all) => {
+    for (var name in all)
+      __defProp(target, name, { get: all[name], enumerable: true });
+  };
+  var __copyProps = (to, from, except, desc) => {
+    if (from && typeof from === "object" || typeof from === "function") {
+      for (let key of __getOwnPropNames(from))
+        if (!__hasOwnProp.call(to, key) && key !== except)
+          __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+    }
+    return to;
+  };
+  var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
+
+  // lib/anjun-import.js
+  var anjun_import_exports = {};
+  __export(anjun_import_exports, {
+    anjunDashboardResults: () => anjunDashboardResults,
+    anjunDate: () => anjunDate,
+    anjunDriverRows: () => anjunDriverRows,
+    buildAnjunKnowledge: () => buildAnjunKnowledge,
+    isAnjunRows: () => isAnjunRows,
+    matchesAnjunReport: () => matchesAnjunReport,
+    mergeAnjunCurrentOrders: () => mergeAnjunCurrentOrders,
+    mergeAnjunHistory: () => mergeAnjunHistory,
+    planAnjunRows: () => planAnjunRows,
+    reconcileAnjunPlan: () => reconcileAnjunPlan,
+    summarizeAnjunOperations: () => summarizeAnjunOperations
+  });
+  var ANJUN_POINTS = { "SP-R-D239": "rbp" };
+  var anjunText = (v) => String(v ?? "").trim();
+  var anjunNameKey = (v) => anjunText(v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").toLowerCase();
+  function isAnjunRows(rows) {
+    const h = Object.keys(rows[0] || {});
+    return ["N\xFAmero do Waybill", "Ponto Respons\xE1vel", "Tempo de entrada  no ponto", "Status do Pacote"].every((k) => h.includes(k));
+  }
+  function anjunDate(value) {
+    const s = anjunText(value);
+    if (!s) return null;
+    const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(s);
+    if (!m) throw Error("Data Anjun n\xE3o reconhecida.");
+    const [, y, mo, d, h = "00", mi = "00", se = "00"] = m;
+    const day = `${y}-${mo}-${d}`;
+    if ((/* @__PURE__ */ new Date(day + "T12:00:00Z")).toISOString().slice(0, 10) !== day || +h > 23 || +mi > 59 || +se > 59) throw Error("Data Anjun inv\xE1lida.");
+    return `${day}T${h}:${mi}:${se}-03:00`;
+  }
+  var anjunDay = (v) => v ? new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(v)) : null;
+  var anjunLatest = (a, b) => !a ? b : !b ? a : new Date(a) > new Date(b) ? a : b;
+  function summarizeAnjunOperations(operations) {
+    const buckets = /* @__PURE__ */ new Map();
+    for (const op of operations) {
+      const key = op.operational_date;
+      if (!buckets.has(key)) buckets.set(key, {});
+      const units = buckets.get(key);
+      if (!units[op.unit]) units[op.unit] = [];
+      units[op.unit].push(op);
+    }
+    const pack = (allRows) => {
+      const rows = allRows.filter((op) => !!anjunText(op.driver_name) && !!op.ofd_at);
+      const drivers = /* @__PURE__ */ new Map();
+      let delivered = 0, problems = 0;
+      for (const op of rows) {
+        const ok = !!op.delivered_at && anjunDay(op.delivered_at) === op.operational_date, problem = op.operational_status === "problem";
+        if (ok) delivered++;
+        if (problem) problems++;
+        const name = op.driver_name || "Sem entregador atribu\xEDdo", key = anjunNameKey(name);
+        if (!drivers.has(key)) drivers.set(key, { name, total: 0, delivered: 0, problems: 0, orders: [], occurrences: {}, unassigned: !op.driver_name });
+        const d = drivers.get(key);
+        d.total++;
+        if (ok) d.delivered++;
+        if (problem) d.problems++;
+        if (op.occurrence_type) d.occurrences[op.occurrence_type] = (d.occurrences[op.occurrence_type] || 0) + 1;
+        d.orders.push({ pedido: op.tracking_number, status: ok ? "Entregue" : op.operational_status === "delivered" ? "Entregue ap\xF3s o dia" : "Pendente", problem: op.occurrence_type || "", ofd_at: op.ofd_at, delivered_at: op.delivered_at, source: "Anjun" });
+      }
+      return { total: rows.length, entregues: delivered, pendentes: rows.length - delivered, problematicos: problems, sla: rows.length ? Math.round(1e3 * delivered / rows.length) / 10 : 0, recebidos: allRows.length, rota_total: rows.length, sem_entregador: allRows.filter((x) => !anjunText(x.driver_name)).length, drivers: [...drivers.values()].map((d) => ({ ...d, pendentes: d.total - d.delivered, sla: Math.round(1e3 * d.delivered / d.total) / 10 })).sort((a, b) => b.total - a.total) };
+    };
+    return [...buckets].sort(([a], [b]) => a.localeCompare(b)).map(([date, units]) => ({ date, source: "anjun", ...pack(Object.values(units).flat()), by_unit: Object.fromEntries(Object.entries(units).map(([unit, rows]) => [unit, pack(rows)])) }));
+  }
+  function anjunDriverRows(days) {
+    return days.flatMap((day) => day.drivers.map((d) => ({ date: day.date, source: "anjun", driver_name: d.name, total: d.total, delivered: d.delivered, pendentes: d.pendentes, problems: d.problems, sla: d.sla, occurrences: d.occurrences })));
+  }
+  function planAnjunRows(filename, rows, fingerprint = "", fileSize = 0) {
+    if (!isAnjunRows(rows)) throw Error("Cabe\xE7alhos do relat\xF3rio Anjun n\xE3o reconhecidos.");
+    const byTracking = /* @__PURE__ */ new Map();
+    for (const row of rows) {
+      const tracking = anjunText(row["N\xFAmero do Waybill"]), point = anjunText(row["Ponto Respons\xE1vel"]), unit = ANJUN_POINTS[point];
+      if (!tracking || !unit) throw Error("Importa\xE7\xE3o Anjun bloqueada: remessa ou ponto n\xE3o configurado.");
+      const received = anjunDate(row["Tempo de entrada  no ponto"]);
+      if (!received) throw Error("Importa\xE7\xE3o Anjun exige data de entrada no ponto.");
+      const ofd = anjunDate(row["Tempo de Entrega no Ponto"]), signed = anjunDate(row["Tempo de Assinatura"]), problemAt = anjunDate(row["Tempo de Registro de Ocorr\xEAncia"]), retained = anjunDate(row["Tempo de Reten\xE7\xE3o"]), returned = anjunDate(row["Tempo de Devolu\xE7\xE3o no Ponto"]);
+      const status = anjunText(row["Status do Pacote"]);
+      const statuses = { "Pedido entregue": "delivered", "Em rota de entrega": "in_route", "Pacote com problemas": "problem", "Aguardando entrega": "received", "Pocote armazenado": "retained", "Pacote armazenado": "retained", "Devolvido": "return", "Devolvido pelo Ponto": "return", "Retorna \xE0s pe\xE7as": "return" };
+      if (!statuses[status]) throw Error("Status Anjun n\xE3o mapeado; importa\xE7\xE3o bloqueada.");
+      if (statuses[status] === "delivered" && !signed) throw Error("Pedido entregue sem assinatura: importa\xE7\xE3o Anjun bloqueada.");
+      const driver = anjunText(row.Entregador) || null, reason = anjunText(row["Motivo da Ocorr\xEAncia"]) || null;
+      const last = [received, ofd, signed, problemAt, retained, returned].filter(Boolean).sort((a, b) => new Date(a) - new Date(b)).at(-1);
+      const normalized = { tracking, point, unit, received, ofd, signed, problemAt, retained, returned, driver, reason, last, status: statuses[status], promised: anjunDate(row["Hor\xE1rio em que deve ser entregue"]), attempts: anjunText(row["Total de Tentativas de Entrega"]) };
+      const old = byTracking.get(tracking);
+      if (old && old.received !== received) throw Error("Remessa Anjun duplicada com data de entrada divergente.");
+      if (old && JSON.stringify(old) !== JSON.stringify(normalized)) throw Error("Remessa Anjun duplicada com dados conflitantes.");
+      byTracking.set(tracking, normalized);
+    }
+    const values = [...byTracking.values()], orders = [], events = [], operations = [];
+    for (const r of values) {
+      const key = r.tracking, driverKey = r.driver ? anjunNameKey(r.driver) : null;
+      orders.push({ source: "anjun", order_key: key, tracking_number: r.tracking, unit: r.unit, first_received_at: r.received, last_ofd_at: r.ofd, last_driver_key: driverKey, last_driver_name: r.driver, last_delivered_at: r.signed, last_problem_at: r.problemAt, last_problem_reason: r.reason, last_event_at: r.last, current_status: r.status, last_import_kind: "anjun_received_cohort", last_import_file: filename });
+      for (const [type, at] of [["received", r.received], ["ofd", r.ofd], ["delivered", r.signed], ["problem", r.problemAt], ["retained", r.retained], ["return", r.returned]]) if (at) events.push({ source: "anjun", order_key: key, tracking_number: r.tracking, event_key: ["anjun", key, type, at, driverKey || "", r.point, type === "problem" ? r.reason || "" : ""].join("|"), event_type: type, event_at: at, unit: r.unit, driver_key: driverKey, driver_name: r.driver, location: r.point, problem_reason: type === "problem" ? r.reason : null, source_report: "anjun_received_cohort", metadata: { filename, point: r.point, promised_at: r.promised, attempts: r.attempts, status: r.status } });
+      operations.push({ source: "Anjun", operational_date: anjunDay(r.received), order_key: key, tracking_number: r.tracking, order_number: r.tracking, data_granularity: "shipment", unit: r.unit, driver_name: r.driver, driver_key: driverKey, ofd_at: r.ofd, delivered_at: r.signed, last_event_at: r.last, operational_status: r.status, occurrence_type: r.reason, same_day_success: !!r.signed && anjunDay(r.signed) === anjunDay(r.received) });
+    }
+    const days = summarizeAnjunOperations(operations);
+    return { import_batches: { source: "anjun", filename, file_fingerprint: fingerprint, row_count: rows.length, recognized_rows: values.length, order_rows: orders.length, aggregate_rows: days.length, report_date: days.length === 1 ? days[0].date : null, metadata: { parser_version: 2, report_kind: "anjun_received_cohort", report_date_basis: "Tempo de entrada no ponto", sla_basis: "Somente pedidos com entregador e sa\xEDda em rota; assinatura no mesmo dia da entrada no ponto", duplicate_rows: rows.length - values.length, file_size: fileSize }, warnings: [] }, orders, order_events: events, operational_orders: operations, sla_days: days, sla_drivers: anjunDriverRows(days), sla_drivers_sync: true, warnings: [] };
+  }
+  function reconcileAnjunPlan(plan, existing, unit, day) {
+    const original = new Map(existing.filter((x) => x.source === "Anjun" && x.unit === unit && x.operational_date === day).map((x) => [x.order_key, x]));
+    const merged = new Map(original);
+    for (const row of plan.operational_orders) {
+      if (row.source !== "Anjun" || row.unit !== unit || row.operational_date !== day) throw Error("Concilia\xE7\xE3o Anjun cont\xE9m outra unidade/data.");
+      const old = original.get(row.order_key);
+      const next = { ...old, ...row };
+      if (old) {
+        next.delivered_at = anjunLatest(old.delivered_at, row.delivered_at);
+        next.ofd_at = anjunLatest(old.ofd_at, row.ofd_at);
+        next.last_event_at = anjunLatest(old.last_event_at, row.last_event_at);
+        if (next.delivered_at) next.operational_status = "delivered";
+      }
+      next.same_day_success = !!next.delivered_at && anjunDay(next.delivered_at) === day;
+      merged.set(row.order_key, next);
+    }
+    const operations = [...merged.values()], days = summarizeAnjunOperations(operations), audit = { baselineOrders: original.size, observedOrders: plan.operational_orders.length, retainedOrders: operations.length - plan.operational_orders.length };
+    return { plan: { ...plan, operational_orders: operations, sla_days: days, sla_drivers: anjunDriverRows(days), import_batches: { ...plan.import_batches, metadata: { ...plan.import_batches.metadata, historical_reconciliation: audit } } }, reconciliation: audit, missingKeys: [] };
+  }
+  function matchesAnjunReport(rows) {
+    return Object.keys(rows?.[0] || {}).some((key) => ["N\xFAmero do Waybill", "Ponto Respons\xE1vel", "Tempo de entrada  no ponto"].includes(key));
+  }
+  function buildAnjunKnowledge(filename, rows) {
+    const plan = planAnjunRows(filename, rows);
+    if (plan.sla_days.length !== 1) throw Error("Importa\xE7\xE3o Anjun exige um relat\xF3rio por data de entrada no ponto.");
+    return { reportKind: "anjun_received_cohort", filename, rowCount: rows.length, reportDate: plan.sla_days[0].date, metadata: plan.import_batches.metadata, orders: plan.orders, events: plan.order_events, operationalOrders: plan.operational_orders };
+  }
+  function anjunDashboardResults(knowledgeList) {
+    return knowledgeList.filter((k) => k.reportKind === "anjun_received_cohort").flatMap((k) => summarizeAnjunOperations(k.operationalOrders).map((day) => ({ source: "anjun", date: day.date, data: day, fileSize: 0 })));
+  }
+  function mergeAnjunHistory(previous, incoming) {
+    if (!incoming.length) return [];
+    const { unit, operational_date: day } = incoming[0];
+    if (unit !== "rbp" || [...previous, ...incoming].some((o) => o.source !== "Anjun" || o.unit !== unit || o.operational_date !== day || !o.order_key)) throw Error("Hist\xF3rico Anjun cont\xE9m outra unidade ou data. Nenhum dado foi gravado.");
+    return reconcileAnjunPlan({ operational_orders: incoming, import_batches: { metadata: {} } }, previous, unit, day).plan.operational_orders;
+  }
+  function mergeAnjunCurrentOrders(previous, incoming) {
+    if ([...previous, ...incoming].some((o) => o.source !== "anjun" || o.unit !== "rbp" || !o.order_key)) throw Error("Pedidos Anjun cont\xEAm outra unidade ou fonte.");
+    const existing = new Map(previous.map((o) => [o.order_key, o]));
+    return incoming.map((row) => {
+      const old = existing.get(row.order_key);
+      if (!old) return row;
+      const recent = !!row.last_event_at && (!old.last_event_at || Date.parse(row.last_event_at) >= Date.parse(old.last_event_at)), value = { ...old, ...row };
+      value.first_received_at = !old.first_received_at ? row.first_received_at : !row.first_received_at ? old.first_received_at : Date.parse(old.first_received_at) < Date.parse(row.first_received_at) ? old.first_received_at : row.first_received_at;
+      for (const field of ["last_ofd_at", "last_delivered_at", "last_problem_at", "last_event_at"]) value[field] = anjunLatest(old[field], row[field]);
+      for (const field of ["last_driver_key", "last_driver_name", "last_problem_reason", "last_import_kind", "last_import_file"]) value[field] = recent ? row[field] ?? old[field] : old[field] ?? row[field];
+      value.current_status = value.last_delivered_at ? "delivered" : recent ? row.current_status : old.current_status;
+      return value;
+    });
+  }
+  return __toCommonJS(anjun_import_exports);
+})();
 
 let charts = { sla: null, vol: null, detail: null };
 
