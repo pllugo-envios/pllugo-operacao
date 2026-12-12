@@ -1150,10 +1150,10 @@ html{scroll-padding-top:calc(var(--sla-fixed-height,140px) + 12px)}
     <div class="operation-section" id="operation-section" style="display:none">
       <button type="button" id="operation-retry" class="op-retry" hidden>Tentar consulta novamente</button>
       <div class="hero op-hero">
-        <div class="hero-main"><div class="hero-label">SLA Operação · período selecionado</div><div class="hero-sla-number" id="operation-score"><span id="operation-sla">—</span><span class="pct">%</span></div><div class="hero-status-pill" id="operation-pill">Consultando…</div><div class="hero-context" id="operation-score-text">Saídas e entregas registradas no período.</div></div>
+        <div class="hero-main"><div class="hero-label">SLA Operação · período selecionado</div><div class="hero-sla-number" id="operation-score"><span id="operation-sla">—</span><span class="pct">%</span></div><div class="hero-status-pill" id="operation-pill">Consultando…</div><div class="hero-context" id="operation-score-text">Entregas concluídas no mesmo dia da saída em rota.</div></div>
         <div class="hero-side">
-          <div class="hero-mini entregues"><div class="hero-mini-label">Entregues</div><div class="hero-mini-value" id="operation-done">—</div><div class="hero-mini-sub">Baixas realizadas no período</div></div>
-          <div class="hero-mini pendentes"><div class="hero-mini-label">Pendentes da rota</div><div class="hero-mini-value" id="operation-pending">—</div><div class="hero-mini-sub" id="operation-pending-sub">Sem baixa no período</div></div>
+          <div class="hero-mini entregues"><div class="hero-mini-label">Entregues</div><div class="hero-mini-value" id="operation-done">—</div><div class="hero-mini-sub">Concluídos no dia da rota</div></div>
+          <div class="hero-mini pendentes"><div class="hero-mini-label">Pendentes da rota</div><div class="hero-mini-value" id="operation-pending">—</div><div class="hero-mini-sub" id="operation-pending-sub">Sem entrega concluída no dia da rota</div></div>
           <div class="hero-mini total"><div class="hero-mini-label">Em rota</div><div class="hero-mini-value" id="operation-route">—</div><div class="hero-mini-sub">Saídas registradas no período</div></div>
           <div class="hero-mini drivers"><div class="hero-mini-label">Motoristas ativos</div><div class="hero-mini-value" id="operation-driver-count">—</div><div class="hero-mini-sub">Com movimentação no período</div></div>
         </div>
@@ -3594,7 +3594,7 @@ function unitMapForDay(day) {
 }
 
 let state = { mode: 'geral', operationView: 'motoristas', period: 1, customDay: null, customStart: null, customEnd: null, carrier: 'pllugo', unit: 'all', selectedDriver: null, sort: { col: 'pendentes', dir: 'desc' } };
-// SLA Operação owns its movement model; SLA Geral keeps its existing cohort model.
+// SLA Operação measures dispatch and delivery on the same calendar day.
 const SLA_LOADING_REASONS=new Set();
 let SLA_LOADING_SHOW=null,SLA_LOADING_LONG=null;
 function setSlaLoading(reason,active){
@@ -3716,14 +3716,14 @@ function renderOperationDashboard(force=false){
  renderOperationDataStatus(cache.error,!!cache.pending,hasData);
  $('#operation-sla').textContent=hasData&&model.total?model.sla.toFixed(1).replace('.',','):'—';
  $('#operation-score').style.color=hasData?slaCategory(model.sla).color:'var(--gray-400)';
- $('#operation-pill').textContent=!hasData?'Aguardando dados':!model.total?'Entregas de rotas anteriores':model.needed?'Abaixo da meta':'Meta atingida';
+ $('#operation-pill').textContent=!hasData?'Aguardando dados':!model.total?'Sem saídas no período':model.needed?'Abaixo da meta':'Meta atingida';
  $('#operation-pill').className='hero-status-pill '+(!hasData?'':model.needed?'crit':'ok');
- $('#operation-score-text').textContent='Saídas e entregas registradas no período, independentemente do recebimento.';
+ $('#operation-score-text').textContent='Entregas concluídas no mesmo dia da saída em rota.';
  for(const [id,value] of [['operation-route',model.total],['operation-done',model.delivered],['operation-pending',model.pending],['operation-driver-count',model.activeDrivers],['operation-needed',model.needed]])$("#"+id).textContent=hasData?operationNumber(value):'—';
  $('#operation-gap').textContent=hasData&&model.total?(model.sla>=TARGET_SLA?'+':'')+(model.sla-TARGET_SLA).toFixed(1).replace('.',',')+' p.p.':'—';
  $('#operation-gap').style.color=model.needed?'var(--pllugo-red)':'#168454';
  $('#operation-needed-sub').textContent=!hasData?'Aguardando relatório':model.needed?'entregas para chegar a 95%':model.total?'Meta atingida':'Sem saídas no período';
- $('#operation-pending-sub').textContent='Das rotas do período, sem baixa até o fim dele';
+ $('#operation-pending-sub').textContent='Sem entrega concluída no dia da rota';
  renderOperationUnitCards(model);
  if(ready){const drivers=model.drivers;renderRanking(searchedDrivers(drivers));renderIndividualList(searchedDrivers(drivers));renderOfensores(drivers);renderCauses({total:model.total},drivers);if(state.selectedDriver)showDriverDetail();}
  else $('#driver-body').innerHTML='<tr><td colspan="10" class="op-no-data">'+(cache.error?'Não foi possível carregar os motoristas.':'Consultando os motoristas…')+'</td></tr>';
@@ -6361,7 +6361,7 @@ function operationDriverReport(kind='drivers') {
   if(state.period==='custom'){start=state.customStart;end=state.customEnd;}
   else {const date=new Date(end+'T12:00:00Z');date.setUTCDate(date.getUTCDate()-(state.period==='yesterday'?1:Math.max(0,Number(state.period)-1)));start=date.toISOString().slice(0,10);if(state.period==='yesterday')end=start;}
   const model=state.mode==='operacao'&&typeof operationModelForCurrentView==='function'?operationModelForCurrentView():null;
-  return {kind,unit:state.unit,carrier:state.carrier,start,end,basis:model?'movements':undefined,search:offenders?'':($('#driver-search-input')?.value||'').trim(),summary:model||operationalMetrics(filtered,drivers),drivers:rows.map(d=>({name:d.unit&&state.unit==='all'?d.name+' · '+unitLabel(d.unit):d.name,carrier:d.carrier,carriers:d.carriers,total:d.total,delivered:d.delivered,pendentes:d.pendentes}))};
+  return {kind,unit:state.unit,carrier:state.carrier,start,end,basis:model?'same_day_route':undefined,search:offenders?'':($('#driver-search-input')?.value||'').trim(),summary:model||operationalMetrics(filtered,drivers),drivers:rows.map(d=>({name:d.unit&&state.unit==='all'?d.name+' · '+unitLabel(d.unit):d.name,carrier:d.carrier,carriers:d.carriers,total:d.total,delivered:d.delivered,pendentes:d.pendentes}))};
 }
 
 let driverReportExporting=false;

@@ -1,4 +1,4 @@
-// SLA Operação owns its movement model; SLA Geral keeps its existing cohort model.
+// SLA Operação measures dispatch and delivery on the same calendar day.
 const SLA_LOADING_REASONS=new Set();
 let SLA_LOADING_SHOW=null,SLA_LOADING_LONG=null;
 function setSlaLoading(reason,active){
@@ -120,14 +120,14 @@ function renderOperationDashboard(force=false){
  renderOperationDataStatus(cache.error,!!cache.pending,hasData);
  $('#operation-sla').textContent=hasData&&model.total?model.sla.toFixed(1).replace('.',','):'—';
  $('#operation-score').style.color=hasData?slaCategory(model.sla).color:'var(--gray-400)';
- $('#operation-pill').textContent=!hasData?'Aguardando dados':!model.total?'Entregas de rotas anteriores':model.needed?'Abaixo da meta':'Meta atingida';
+ $('#operation-pill').textContent=!hasData?'Aguardando dados':!model.total?'Sem saídas no período':model.needed?'Abaixo da meta':'Meta atingida';
  $('#operation-pill').className='hero-status-pill '+(!hasData?'':model.needed?'crit':'ok');
- $('#operation-score-text').textContent='Saídas e entregas registradas no período, independentemente do recebimento.';
+ $('#operation-score-text').textContent='Entregas concluídas no mesmo dia da saída em rota.';
  for(const [id,value] of [['operation-route',model.total],['operation-done',model.delivered],['operation-pending',model.pending],['operation-driver-count',model.activeDrivers],['operation-needed',model.needed]])$("#"+id).textContent=hasData?operationNumber(value):'—';
  $('#operation-gap').textContent=hasData&&model.total?(model.sla>=TARGET_SLA?'+':'')+(model.sla-TARGET_SLA).toFixed(1).replace('.',',')+' p.p.':'—';
  $('#operation-gap').style.color=model.needed?'var(--pllugo-red)':'#168454';
  $('#operation-needed-sub').textContent=!hasData?'Aguardando relatório':model.needed?'entregas para chegar a 95%':model.total?'Meta atingida':'Sem saídas no período';
- $('#operation-pending-sub').textContent='Das rotas do período, sem baixa até o fim dele';
+ $('#operation-pending-sub').textContent='Sem entrega concluída no dia da rota';
  renderOperationUnitCards(model);
  if(ready){const drivers=model.drivers;renderRanking(searchedDrivers(drivers));renderIndividualList(searchedDrivers(drivers));renderOfensores(drivers);renderCauses({total:model.total},drivers);if(state.selectedDriver)showDriverDetail();}
  else $('#driver-body').innerHTML='<tr><td colspan="10" class="op-no-data">'+(cache.error?'Não foi possível carregar os motoristas.':'Consultando os motoristas…')+'</td></tr>';

@@ -19,10 +19,11 @@ test('operação separa unidade e cliente, mantém totais oficiais e remove cont
  const restricted=scope.buildOperationModel(data,'all','pllugo',['rbp']);assert.equal(restricted.total,90);assert.ok(restricted.drivers.every(d=>d.unit==='rbp'));
  assert.equal(JSON.stringify(data),before);
 });
-test('meta usa arredondamento inteiro e entrega de rota anterior não é limitada à saída do período',()=>{
+test('meta e SLA usam os totais das rotas com entregas concluídas no mesmo dia',()=>{
  assert.equal(scope.operationTarget(101,94),2);assert.equal(scope.operationTarget(100,95),0);assert.equal(scope.operationTarget(100,140),0);
- const model=scope.buildOperationModel({rows:[row('rbp','Anjun','Ana',1,3,0),row('rbp','Anjun','Bruno',0,2,0)]},'rbp','anjun',['rbp']);
- assert.equal(model.total,1);assert.equal(model.delivered,5);assert.equal(model.sla,500);assert.equal(model.pending,0);assert.equal(model.needed,0);assert.equal(model.drivers.length,2);
+ const model=scope.buildOperationModel({rows:[row('rbp','Anjun','Ana',10,8,2),row('rbp','Anjun','Bruno',10,9,1)]},'rbp','anjun',['rbp']);
+ assert.equal(model.total,20);assert.equal(model.delivered,17);assert.equal(model.sla,85);assert.equal(model.pending,3);assert.equal(model.needed,2);assert.equal(model.drivers.length,2);
+ assert.equal(model.total,model.delivered+model.pending);assert.ok(model.drivers.every(d=>d.total===d.delivered+d.pendentes&&d.sla<=100));
 });
 test('prioridades mantêm somente motoristas abaixo da meta e ordenam pelas maiores pendências',()=>{
  const model=scope.buildOperationModel({rows:[row('rbp','Anjun','A',100,80,20),row('rbp','Anjun','B',100,50,50),row('rbp','Anjun','C',20,19,1)]},'rbp','anjun',['rbp']);

@@ -8,7 +8,7 @@ test('operação exige período válido, somente leitura e filtros próprios',()
  assert.throws(()=>compileSlaQuery(request(),{isAdmin:false,units:[],allUnits:false}));
  const c=compileSlaQuery(request(),{isAdmin:false,units:['rbp'],allUnits:false});assert.equal(c.scalar,true);assert.equal(c.requiresRobot,false);assert.ok(c.values.includes('2026-11-02T00:00:00-03:00'));assert.ok(c.values.includes('2026-11-03T00:00:00-03:00'));
 });
-test('conta saídas e baixas pela data efetiva, deduplica rotas e conserva o recorte de unidade',async()=>{
+test('conta somente entrega no dia da rota, deduplica pedidos e conserva o recorte de unidade',async()=>{
  const db=new PGlite();try{
  await db.exec(`CREATE TABLE orders(source text,unit text,order_key text,last_driver_name text,last_ofd_at timestamptz,last_delivered_at timestamptz);
  CREATE TABLE operational_orders(source text,unit text,order_key text,driver_name text,operational_date date,ofd_at timestamptz,occurrence_type text);
@@ -29,16 +29,59 @@ test('conta saídas e baixas pela data efetiva, deduplica rotas e conserva o rec
  ('Anjun','rbp','NO_DRIVER',NULL,'2026-11-01','2026-11-02T12:00-03:00',NULL),
  ('Anjun','rbp','BLANK_DRIVER','   ','2026-11-01','2026-11-02T12:00-03:00',NULL),
  ('J&T','maua','OTHER','Ana','2026-11-02','2026-11-02T10:00-03:00',NULL);
+ ALTER TABLE operational_orders ADD COLUMN delivered_at timestamptz;
  INSERT INTO sla_days VALUES('2026-11-02','imile',110,89,21,0,80.9,NULL,0,'[]','{"rbp":{"total":100,"entregues":80,"pendentes":20,"drivers":[{"name":"Dora","total":100,"delivered":80,"pendentes":20,"problems":0}]},"maua":{"total":10,"entregues":9,"pendentes":1,"drivers":[{"name":"Eva","total":10,"delivered":9,"pendentes":1,"problems":0}]}}',now());`);
  const compiled=compileSlaQuery(request(),{isAdmin:false,units:['rbp'],allUnits:false});
  const value=slaResult((await db.query(compiled.text,compiled.values)).rows,compiled).data;
  assert.equal(value.start,'2026-11-02');assert.equal(value.end,'2026-11-02');assert.ok(value.rows.every(r=>r.unit==='rbp'));
  const totals=value.rows.reduce((s,r)=>({total:s.total+Number(r.total),delivered:s.delivered+Number(r.delivered),pending:s.pending+Number(r.pending)}),{total:0,delivered:0,pending:0});
- assert.deepEqual(totals,{total:103,delivered:84,pending:21});
- const anjun=value.rows.find(r=>r.source==='Anjun');assert.equal(anjun.total,1);assert.equal(anjun.delivered,2);assert.equal(anjun.pending,0);
- assert.equal(value.rows.find(r=>r.driver_name==='Bruno').total,1);assert.equal(value.rows.find(r=>r.driver_name==='Carlos').delivered,0);assert.equal(value.rows.find(r=>r.driver_name==='Sem motorista identificado').delivered,1);
- assert.equal(value.rows.find(r=>r.driver_name==='Sem motorista identificado').total,0,'Assinatura comprovada pode entrar nas entregas, mas saída sem motorista não entra na rota.');
+ assert.deepEqual(totals,{total:103,delivered:82,pending:21});assert.equal(value.basis,'same_day_route');
+ const anjun=value.rows.find(r=>r.source==='Anjun');assert.equal(anjun.total,1);assert.equal(anjun.delivered,1);assert.equal(anjun.pending,0);
+ assert.equal(value.rows.find(r=>r.driver_name==='Bruno').total,1);assert.equal(value.rows.find(r=>r.driver_name==='Carlos').delivered,0);
+ assert.ok(!value.rows.some(r=>r.driver_name==='Sem motorista identificado'),'Entrega sem saída comprovada não entra no SLA das rotas.');
+ assert.ok(value.rows.every(r=>Number(r.total)===Number(r.delivered)+Number(r.pending)));
  const admin=compileSlaQuery(request(),{isAdmin:true,units:[]});const all=slaResult((await db.query(admin.text,admin.values)).rows,admin).data;assert.ok(all.rows.some(r=>r.unit==='maua'));
  assert.equal((await db.query("SELECT count(*)::int n FROM orders")).rows[0].n,6);
+ }finally{await db.close()}
+});
+
+test('período de vários dias mantém corte diário, fuso brasileiro, reexpedições e evidência histórica',async()=>{
+ const db=new PGlite();try{
+ await db.exec(`CREATE TABLE orders(source text,unit text,order_key text,last_driver_name text,last_ofd_at timestamptz,last_delivered_at timestamptz);
+ CREATE TABLE operational_orders(source text,unit text,order_key text,driver_name text,operational_date date,ofd_at timestamptz,delivered_at timestamptz,occurrence_type text);
+ CREATE TABLE sla_days(date date,source text,by_unit jsonb);
+ INSERT INTO orders VALUES
+ ('jt','maua','LATE','Ana','2026-11-02T10:00-03:00','2026-11-03T10:00-03:00'),
+ ('jt','maua','MIDNIGHT','Ana','2026-11-02T10:00-03:00','2026-11-03T03:00:00Z'),
+ ('jt','maua','BRT','Ana','2026-11-02T10:00-03:00','2026-11-03T02:59:59Z'),
+ ('jt','maua','BEFORE','Ana','2026-11-02T12:00-03:00','2026-11-02T11:00-03:00'),
+ ('jt','maua','REDISPATCH','Bruno','2026-11-03T12:00-03:00','2026-11-03T13:00-03:00'),
+ ('jt','maua','HISTORY','Outro','2026-11-03T12:00-03:00','2026-11-03T13:00-03:00'),
+ ('anjun','rbp','OLD','Clara','2026-11-01T10:00-03:00','2026-11-02T12:00-03:00'),
+ ('anjun','rbp','NEW','Nome na assinatura','2026-11-02T10:00-03:00','2026-11-02T15:00-03:00'),
+ ('jt','maua','WITHOUT_ROUTE','Sem rota',NULL,'2026-11-02T12:00-03:00');
+ INSERT INTO operational_orders VALUES
+ ('J&T','maua','LATE','Ana','2026-11-02','2026-11-02T10:00-03:00','2026-11-03T10:00-03:00','Ocorrência'),
+ ('J&T','maua','MIDNIGHT','Ana','2026-11-02','2026-11-02T10:00-03:00',NULL,NULL),
+ ('J&T','maua','BRT','Ana','2026-11-02','2026-11-02T10:00-03:00',NULL,NULL),
+ ('J&T','maua','BEFORE','Ana','2026-11-02','2026-11-02T12:00-03:00',NULL,NULL),
+ ('J&T','maua','REDISPATCH','Ana','2026-11-02','2026-11-02T10:00-03:00','2026-11-03T13:00-03:00',NULL),
+ ('J&T','maua','REDISPATCH','Bruno','2026-11-03','2026-11-03T12:00-03:00','2026-11-03T13:00-03:00',NULL),
+ ('J&T','maua','HISTORY','Motorista antigo','2026-11-01','2026-11-02T09:00-03:00','2026-11-02T16:00-03:00',NULL),
+ ('J&T','maua','HISTORY','Ana','2026-11-02','2026-11-02T10:00-03:00','2026-11-02T16:00-03:00',NULL),
+ ('J&T','maua','ONLY_HISTORY','Ana','2026-11-02','2026-11-02T10:00-03:00','2026-11-02T16:00-03:00',NULL),
+ ('J&T','maua','NO_SIGNATURE','Ana','2026-11-02','2026-11-02T10:00-03:00',NULL,NULL),
+ ('Anjun','rbp','OLD','Clara','2026-11-01','2026-11-01T10:00-03:00','2026-11-02T12:00-03:00',NULL),
+ ('Anjun','rbp','NEW','Clara','2026-11-02','2026-11-02T10:00-03:00',NULL,NULL);`);
+ const get=async(start,end)=>{const c=compileSlaQuery(request({operation:{start,end}}));return slaResult((await db.query(c.text,c.values)).rows,c).data;};
+ const all=await get('2026-11-01','2026-11-03'),single=[];
+ for(const day of ['2026-11-01','2026-11-02','2026-11-03'])single.push(...(await get(day,day)).rows);
+ assert.deepEqual(all.rows,single.sort((a,b)=>a.unit.localeCompare(b.unit)||a.source.localeCompare(b.source)||a.date.localeCompare(b.date)||a.driver_name.localeCompare(b.driver_name)));
+ const ana=all.rows.find(r=>r.driver_name==='Ana');assert.deepEqual([ana.total,ana.delivered,ana.pending,ana.problems],[8,3,5,1]);
+ const bruno=all.rows.find(r=>r.driver_name==='Bruno');assert.deepEqual([bruno.total,bruno.delivered,bruno.pending],[1,1,0]);
+ const clara=all.rows.filter(r=>r.driver_name==='Clara');assert.deepEqual(clara.map(r=>[r.date,r.total,r.delivered,r.pending]),[['2026-11-01',1,0,1],['2026-11-02',1,1,0]]);
+ assert.ok(!all.rows.some(r=>['Outro','Motorista antigo','Nome na assinatura','Sem rota'].includes(r.driver_name)));
+ assert.ok(all.rows.every(r=>r.total===r.delivered+r.pending&&r.delivered<=r.total));
+ assert.equal((await db.query('SELECT count(*)::int n FROM operational_orders')).rows[0].n,12);
  }finally{await db.close()}
 });

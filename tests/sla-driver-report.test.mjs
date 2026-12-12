@@ -34,15 +34,20 @@ test('relatório valida unidade e totais, calcula SLA ponderado e projeta soment
  const multi=parseSlaDriverReport({...input,unit:'all',carrier:'pllugo',drivers:[{...row,carrier:'Pllugo',carriers:['J&T','iMile']}]},{units:['maua','rbp']});assert.ok(multi.unitLabel.includes('Mauá'));assert.ok(!multi.unitLabel.includes('Todas'));assert.equal(multi.drivers[0].client,'J&T / iMile');
 });
 
-test('relatório de movimentação preserva entregas de rotas anteriores e pendências independentes',()=>{
- const report=parseSlaDriverReport({...input,basis:'movements',drivers:[{...row,total:100,delivered:120,pendentes:10}],summary:{routeTotal:100,routeDelivered:120,routePending:10,activeDrivers:1,received:null}},scope);
- assert.equal(report.basis,'movements');assert.equal(report.summary.sla,120);assert.equal(report.summary.pending,10);assert.equal(report.drivers[0].delivered,120);
- assert.throws(()=>parseSlaDriverReport({...input,basis:'movements',drivers:[{...row,pendentes:101}]},scope));
+test('JPEG exige coorte diária: entregues e pendentes fecham a rota sem inflar o SLA',()=>{
+ for(const basis of ['same_day_route','movements']){
+  const report=parseSlaDriverReport({...input,basis},scope);
+  assert.equal(report.basis,'same_day_route');assert.equal(report.summary.sla,83);assert.equal(report.summary.pending,17);assert.equal(report.drivers[0].delivered,83);
+  assert.throws(()=>parseSlaDriverReport({...input,basis,drivers:[{...row,delivered:120,pendentes:10}],summary:{routeTotal:100,routeDelivered:120,routePending:10,activeDrivers:1}},scope),/Totais do motorista/);
+  assert.throws(()=>parseSlaDriverReport({...input,basis,drivers:[{...row,pendentes:18}]},scope),/Totais do motorista/);
+  assert.throws(()=>parseSlaDriverReport({...input,basis,summary:{...input.summary,routeDelivered:120,routePending:10}},scope),/Totais da operação/);
+  assert.throws(()=>parseSlaDriverReport({...input,basis,summary:{...input.summary,routePending:18}},scope),/Totais da operação/);
+ }
 });
 
 test('JPEG aceita uma pessoa em duas unidades, preserva ambas as linhas e mantém a contagem única de ofensores',()=>{
  const drivers=[{...row,name:'Diego Almeida · Mauá · Unidade 1',total:100,delivered:70,pendentes:30},{...row,name:'Diego Almeida · Mauá · Unidade 2',total:100,delivered:60,pendentes:40}];
- const values={...input,unit:'all',carrier:'pllugo',basis:'movements',drivers,summary:{routeTotal:200,routeDelivered:130,routePending:70,activeDrivers:1}};
+ const values={...input,unit:'all',carrier:'pllugo',basis:'same_day_route',drivers,summary:{routeTotal:200,routeDelivered:130,routePending:70,activeDrivers:1}};
  const report=parseSlaDriverReport(values,{isAdmin:true,units:[]});assert.equal(report.people,1);assert.equal(report.summary.activeDrivers,1);assert.equal(report.drivers.length,2);
  const offenders=parseSlaDriverReport({...values,kind:'offenders'},{isAdmin:true,units:[]});assert.equal(offenders.people,1);assert.equal(offenders.drivers.length,2);
  assert.throws(()=>parseSlaDriverReport({...values,drivers:[drivers[0],{...drivers[1],name:'Outra pessoa · Mauá · Unidade 2'}]},{isAdmin:true,units:[]}),/Totais da operação/);

@@ -1065,10 +1065,10 @@
     <div class="operation-section" id="operation-section" style="display:none">
       <button type="button" id="operation-retry" class="op-retry" hidden>Tentar consulta novamente</button>
       <div class="hero op-hero">
-        <div class="hero-main"><div class="hero-label">SLA Operação · período selecionado</div><div class="hero-sla-number" id="operation-score"><span id="operation-sla">—</span><span class="pct">%</span></div><div class="hero-status-pill" id="operation-pill">Consultando…</div><div class="hero-context" id="operation-score-text">Saídas e entregas registradas no período.</div></div>
+        <div class="hero-main"><div class="hero-label">SLA Operação · período selecionado</div><div class="hero-sla-number" id="operation-score"><span id="operation-sla">—</span><span class="pct">%</span></div><div class="hero-status-pill" id="operation-pill">Consultando…</div><div class="hero-context" id="operation-score-text">Entregas concluídas no mesmo dia da saída em rota.</div></div>
         <div class="hero-side">
-          <div class="hero-mini entregues"><div class="hero-mini-label">Entregues</div><div class="hero-mini-value" id="operation-done">—</div><div class="hero-mini-sub">Baixas realizadas no período</div></div>
-          <div class="hero-mini pendentes"><div class="hero-mini-label">Pendentes da rota</div><div class="hero-mini-value" id="operation-pending">—</div><div class="hero-mini-sub" id="operation-pending-sub">Sem baixa no período</div></div>
+          <div class="hero-mini entregues"><div class="hero-mini-label">Entregues</div><div class="hero-mini-value" id="operation-done">—</div><div class="hero-mini-sub">Concluídos no dia da rota</div></div>
+          <div class="hero-mini pendentes"><div class="hero-mini-label">Pendentes da rota</div><div class="hero-mini-value" id="operation-pending">—</div><div class="hero-mini-sub" id="operation-pending-sub">Sem entrega concluída no dia da rota</div></div>
           <div class="hero-mini total"><div class="hero-mini-label">Em rota</div><div class="hero-mini-value" id="operation-route">—</div><div class="hero-mini-sub">Saídas registradas no período</div></div>
           <div class="hero-mini drivers"><div class="hero-mini-label">Motoristas ativos</div><div class="hero-mini-value" id="operation-driver-count">—</div><div class="hero-mini-sub">Com movimentação no período</div></div>
         </div>
@@ -6041,7 +6041,7 @@ function operationDriverReport(kind='drivers') {
   if(state.period==='custom'){start=state.customStart;end=state.customEnd;}
   else {const date=new Date(end+'T12:00:00Z');date.setUTCDate(date.getUTCDate()-(state.period==='yesterday'?1:Math.max(0,Number(state.period)-1)));start=date.toISOString().slice(0,10);if(state.period==='yesterday')end=start;}
   const model=state.mode==='operacao'&&typeof operationModelForCurrentView==='function'?operationModelForCurrentView():null;
-  return {kind,unit:state.unit,carrier:state.carrier,start,end,basis:model?'movements':undefined,search:offenders?'':($('#driver-search-input')?.value||'').trim(),summary:model||operationalMetrics(filtered,drivers),drivers:rows.map(d=>({name:d.unit&&state.unit==='all'?d.name+' · '+unitLabel(d.unit):d.name,carrier:d.carrier,carriers:d.carriers,total:d.total,delivered:d.delivered,pendentes:d.pendentes}))};
+  return {kind,unit:state.unit,carrier:state.carrier,start,end,basis:model?'same_day_route':undefined,search:offenders?'':($('#driver-search-input')?.value||'').trim(),summary:model||operationalMetrics(filtered,drivers),drivers:rows.map(d=>({name:d.unit&&state.unit==='all'?d.name+' · '+unitLabel(d.unit):d.name,carrier:d.carrier,carriers:d.carriers,total:d.total,delivered:d.delivered,pendentes:d.pendentes}))};
 }
 
 let driverReportExporting=false;
