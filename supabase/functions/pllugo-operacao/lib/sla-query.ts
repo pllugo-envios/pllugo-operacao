@@ -3,6 +3,7 @@
 import type {UnitScope} from './unit-scope.ts';
 import {scopedSlaSource} from './sla-scope.ts';
 import {operationSummarySql} from './sla-operation-query.ts';
+import {receivedSummarySql} from './sla-received-query.ts';
 const reads:Record<string,string[]>={public:['sla_days','sla_drivers','tower_snapshots','tower_status','orders','order_events','operational_orders','v_order_current_intelligence','driver_interventions','driver_profiles','robot_flow_status','robot_login_requests','robot_local_requests','robot_manual_import_status'],app:['bases','drivers','announcements','unmatched_aliases','tickets','ticket_events','alerts']};
 const writes:Record<string,string[]>={sla_days:['upsert'],sla_drivers:['upsert','delete'],tower_snapshots:['upsert'],tower_status:['upsert'],orders:['upsert'],order_events:['upsert'],operational_orders:['upsert'],import_batches:['insert','update'],driver_interventions:['insert']};
 const rpcs:Record<string,{args:Record<string,string>,scalar?:boolean}>={
@@ -25,7 +26,16 @@ export function compileSlaQuery(q:any,scope?:UnitScope){
  }
  if(q.rpc){const spec=rpcs[q.schema+'.'+q.rpc];if(!spec||!q.args||Array.isArray(q.args)||Object.keys(q.args).length>8)return fail();const args=Object.entries(q.args).map(([name,value])=>{const type=spec.args[name];if(!type)return fail();if(type==='jsonb'){if(!Array.isArray(value)||value.length>1000)return fail();return ident(name)+' => '+param(JSON.stringify(value))+'::text::jsonb'}if(type==='uuid[]'){if(!Array.isArray(value)||value.length>100||value.some(v=>typeof v!=='string'||!/^[a-f0-9-]{36}$/i.test(v)))return fail();return ident(name)+' => ARRAY['+value.map(v=>param(v)+'::uuid').join(',')+']::uuid[]'}return ident(name)+' => '+param(value)+'::'+type});return {text:`SELECT ${spec.scalar?'':'* FROM '}${ident(q.schema)}.${ident(q.rpc)}(${args.join(',')})${spec.scalar?' AS value':''}`,values,scalar:!!spec.scalar,single:null,requiresRobot:['robot_request_jms_login','robot_request_local_update','robot_confirm_manual_import'].includes(q.rpc)};}
  const op=q.op||'select',table=ident(q.schema)+'.'+ident(q.table),alias='t';
- if(op==='select'?!reads[q.schema]?.includes(q.table):q.schema!=='public'||!writes[q.table]?.includes(op))return fail();
+ if(q.table==='shipment_details'){
+  if(q.schema!=='public'||!['upsert'].includes(op)||scope&&!scope.isAdmin)return fail();
+  if(q.conflict!=='source,unit,order_key'||!Array.isArray(q.rows)||q.rows.some((r:any)=>r.source!=='anjun'||r.unit!=='rbp'||!r.details||typeof r.details!=='object'||Array.isArray(r.details)))return fail();
+ }
+ if(op==='select'?!reads[q.schema]?.includes(q.table):q.schema!=='public'||q.table!=='shipment_details'&&!writes[q.table]?.includes(op))return fail();
+ if(q.summary==='received'){
+  if(q.schema!=='public'||q.table!=='orders'||op!=='select'||!Array.isArray(q.filters)||q.filters.length||!Array.isArray(q.orders)||q.orders.length)return fail();
+  let text:string;try{text=receivedSummarySql(q.received,table=>scope&&!scope.isAdmin?scopedSlaSource(table,scope,param):'public.'+ident(table),param);}catch{return fail();}
+  return {text,values,scalar:true,single:null,requiresRobot:false};
+ }
  if(q.summary==='operation'){
    if(q.schema!=='public'||q.table!=='operational_orders'||op!=='select'||!Array.isArray(q.filters)||q.filters.length||!Array.isArray(q.orders)||q.orders.length)return fail();
    let text:string;try{text=operationSummarySql(q.operation,table=>scope&&!scope.isAdmin?scopedSlaSource(table,scope,param):'public.'+ident(table),param);}catch{return fail();}
@@ -66,6 +76,10 @@ export function compileSlaQuery(q:any,scope?:UnitScope){
   }else{
    text=`INSERT INTO ${table} AS t (${finalColumns.map(ident).join(',')}) SELECT ${finalColumns.map(ident).join(',')} FROM jsonb_populate_recordset(NULL::${table},${body}::text::jsonb)`;
    if(op==='upsert'){if(typeof q.conflict!=='string')return fail();const conflict=q.conflict.split(',');conflict.forEach(ident);if(!conflict.length||conflict.some((c:string)=>!finalColumns.includes(c)))return fail();const changed=finalColumns.filter(c=>!conflict.includes(c));text+=' ON CONFLICT ('+conflict.map(ident).join(',')+') '+(changed.length?'DO UPDATE SET '+changed.map(c=>ident(c)+'=EXCLUDED.'+ident(c)).join(','):'DO NOTHING');}
+  }
+  if(q.table==='shipment_details'){
+   text=text.replace('"details"=EXCLUDED."details"','"details"=t."details"||jsonb_strip_nulls(EXCLUDED."details")');
+   text+=' WHERE EXCLUDED."observed_at">=t."observed_at"';
   }
   if(q.returning)text+=' RETURNING '+select(q.columns||'*');
  }

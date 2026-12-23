@@ -2615,9 +2615,10 @@ function historyLoadStartDate() {
 async function fetchHistoryFromSupabase() {
   if (!sb) return { history: [], generated_at: null, offline: true };
   const since = historyLoadStartDate();
-  const [daysData, driversData] = await Promise.all([
+  const [daysData, driversData, received] = await Promise.all([
     fetchAllRows('sla_days', q => q.gte('date', since).order('date', { ascending: true }), SLA_DAYS_SELECT),
     fetchAllRows('sla_drivers', q => q.gte('date', since).order('date', { ascending: true }), SLA_DRIVERS_SELECT),
+    sb.receivedSummary(since,saoPauloToday()),
   ]);
 
   const driversByDaySource = new Map();
@@ -2656,7 +2657,8 @@ async function fetchHistoryFromSupabase() {
     if (!latestUpdate || row.updated_at > latestUpdate) latestUpdate = row.updated_at;
   }
 
-  const history = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+  if(received.error)throw Error(received.error.message||'Não foi possível consultar os recebidos.');
+  const history = pllugoAnjunImport.applyAnjunReceipts([...byDate.values()],received.data);
   for (const day of history) day.pllugo = mergePllugo(day.jt_real || day.jt, day.imile);
   return { history, generated_at: latestUpdate };
 }
@@ -3128,6 +3130,10 @@ async function upsertOrderKnowledge(knowledgeList) {
         }
         batchOperational += part.length;
       }
+      for(const part of chunkImportRows((k.shipmentDetails||[]).map(detail=>({...detail,import_batch_id:batchId})),200)){
+        const {error}=await sb.from('shipment_details').upsert(part,{onConflict:'source,unit,order_key'});
+        if(error)throw error;
+      }
       const confirmedBatch = await sb.from('import_batches').update({
         status: 'success',
         metadata: { granular_base: true, events: batchEvents, orders: batchOrders, operational_orders: batchOperational },
@@ -3437,6 +3443,7 @@ function historyForUnit(unit) {
       const u = d && d.by_unit && d.by_unit[unit];
       if (u) scoped[src] = u;
     }
+    scoped.anjun_received=day.anjun_received?.by_unit?.[unit]||null;
     return scoped;
   }).filter(day => day.jt || day.imile || day.jt_real);
   for (const day of history) day.pllugo = mergePllugo(day.jt_real || day.jt, day.imile);
@@ -5833,6 +5840,10 @@ function renderHero(agg, drivers) {
   pill.className = 'hero-status-pill ' + cat.cls;
   pill.textContent = cat.label + (agg.sla >= TARGET_SLA ? ' · dentro da meta' : agg.sla >= 80 ? ' · requer atenção' : ' · ação imediata');
   $('#hero-context').innerHTML = `<strong>${fmt(agg.entregues)}</strong> entregues de <strong>${fmt(agg.total)}</strong> na base elegível · <strong>${fmt(agg.pendentes)}</strong> ofensas · <strong>${fmt(agg.desconsiderados||0)}</strong> excluídos por não responsabilidade · <strong>${agg.labels.length}</strong> dia(s)`;
+  if(state.mode==='geral'&&state.carrier==='anjun'){
+    const routed=filteredHistory().reduce((sum,day)=>sum+(Number(day.anjun_received?.rota_total)||0),0);
+    $('#hero-context').innerHTML=`<strong>${fmt(agg.total)}</strong> recebidos → <strong>${fmt(routed)}</strong> saíram em rota → <strong>${fmt(agg.entregues)}</strong> entregues no mesmo dia do recebimento.<br><span style="color:var(--gray-500)">Inclui pedidos sem motorista ou sem saída. Cada dia mantém seu próprio corte à meia-noite.</span>`;
+  }
   if (state.carrier === 'jt_real' && agg.slaSameday != null) {
     const diff = +(agg.slaSameday - agg.sla).toFixed(1);
     $('#hero-context').innerHTML += ` · SLA mesmo-dia (métrica atual do dashboard) seria <strong>${agg.slaSameday.toFixed(1)}%</strong> nesse período — diferença de <strong>${diff.toFixed(1)} p.p.</strong>`;
@@ -6624,7 +6635,7 @@ function robotImportInfo(flow) {
   return {
     imported: imported ? (manual ? 'Última importação manual: ' : 'Última importação: ') + imported : 'Nenhuma importação confirmada',
     report: date ? 'Dados de ' + date : '',
-    attempt: local ? 'Automático no Chrome deste computador.' + (stamp(flow.started_at) ? ' Última tentativa: ' + stamp(flow.started_at) : '') : manual && flow.enabled === false ? 'Atualização automática pausada.' : stamp(flow.started_at) ? 'Última tentativa: ' + stamp(flow.started_at) : '',
+    attempt: local ? (flow.schedule?.agent==='codex'?'Agente no Chrome deste computador · a cada 2h, das 9h às 23h.':'Automático no Chrome deste computador.') + (stamp(flow.started_at) ? ' Última tentativa: ' + stamp(flow.started_at) : '') : manual && flow.enabled === false ? 'Atualização automática pausada.' : stamp(flow.started_at) ? 'Última tentativa: ' + stamp(flow.started_at) : '',
     manual: manual ? 'Manual · ' + imported : '',
     local: local ? 'Chrome local' + (imported ? ' · ' + imported : ' · aguardando primeira importação') : '',
   };
@@ -6641,7 +6652,8 @@ function applyRobotManualImports(rows, receipts) {
 
 function robotImportOverdue(flow, now = Date.now()) {
   const imported = flow.last_import_at ? Date.parse(flow.last_import_at) : NaN;
-  return Number.isFinite(imported) && Number.isFinite(now) && now - imported > 60 * 60 * 1000;
+  const minutes=flow.id==='anjun-entrada-rbp'&&flow.schedule?.agent==='codex'?120:60;
+  return Number.isFinite(imported) && Number.isFinite(now) && now - imported > minutes * 60 * 1000;
 }
 
 function robotLocalFlow(flow) {
@@ -6687,16 +6699,17 @@ async function refreshRobotPanel() {
     }
     body.innerHTML = rows.map(f => {
       const info = robotImportInfo(f);
+      const agent=f.id==='anjun-entrada-rbp'&&f.schedule?.agent==='codex';
       const overdue = robotImportOverdue(f);
       const dotColor = needsHuman(f) ? '#e5484d' : overdue ? '#d98309' : (f.enabled !== false || info.local) && f.status === 'running' ? '#f5a623' : '#30a46c';
-      const warning = overdue ? '<div><span class="robot-import-warning" role="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>Mais de 1h sem atualização</span></div>' : '';
+      const warning = overdue ? '<div><span class="robot-import-warning" role="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>Mais de '+(agent?'2h':'1h')+' sem atualização</span></div>' : '';
       const live = !info.local && f.enabled !== false && f.status === 'running' && !stale(f) ? robotLiveUrl(f.live_view_url) : null;
       const label = info.manual || (info.local ? (waiting(f) || f.status === 'needs_attention' ? 'Validar no Chrome do computador local' : needsHuman(f) ? 'Falha na última tentativa local' : f.status === 'running' ? 'Atualizando no Chrome local' : info.local) : (f.message?.startsWith('Acesso validado;') && !robotDailyLoginDue(f) ? 'Acesso validado hoje' : stale(f) ? 'Execução interrompida; aguardando retomada automática' : needsHuman(f) ? (f.error?.startsWith('Execução interrompida') ? 'Tentativa interrompida; retomada automática' : 'Falha na última tentativa') : f.finished_at ? robotTimeAgo(f.finished_at) : f.status === 'running' ? 'Em execução' : 'Nunca rodou'));
       const canStart = !info.local && f.enabled !== false && robotStartableFlow(f.id) && (robotDailyLoginDue(f) || stale(f) || f.status === 'error' || f.status === 'needs_attention');
       const localRequest=localRequests.find(r=>r.flow_id===f.id&&robotLocalRequestActive(r));
-      const localResolve=info.local&&['anjun-entrada-rbp','imile-ofd-maua','imile-ofd-maua2','imile-ofd-rbp'].includes(f.id)&&(needsHuman(f)||overdue||localRequest||robotLoginPending.has(f.id));
+      const localResolve=info.local&&!agent&&['anjun-entrada-rbp','imile-ofd-maua','imile-ofd-maua2','imile-ofd-rbp'].includes(f.id)&&(needsHuman(f)||overdue||localRequest||robotLoginPending.has(f.id));
       const localHint=localResolve?`<div style="font-size:11px;margin-top:4px">${escapeHTML(localRequest?.message||(f.id.startsWith('imile-')?'Valide o e-mail pelo app. O computador da operação precisa estar ligado e conectado.':'Resolver inicia a automação no computador da operação. Se aparecer código, valide no Chrome para continuar.'))}</div>`:'';
-      const rightSide = localResolve?robotLocalResolveButton(f,localRequest,robotLoginPending.has(f.id)):canStart
+      const rightSide = agent?'<a href="https://newsupplier.anjunexpress.com/#/views/packageCenter/packageQuery" target="_blank" rel="noopener noreferrer" style="font-size:12px;color:var(--pllugo-red)">Abrir Anjun no Chrome local</a>':localResolve?robotLocalResolveButton(f,localRequest,robotLoginPending.has(f.id)):canStart
         ? `<button type="button" data-robot-login="${escapeHTML(f.id)}" ${robotLoginPending.has(f.id) ? 'disabled' : ''} style="border:0; background:none; font:inherit; font-size:12px; color:var(--pllugo-red); cursor:pointer; margin-left:8px;">${robotLoginPending.has(f.id) ? 'Preparando…' : f.status === 'error' ? 'Tentar atualização' : f.status === 'needs_attention' ? 'Resolver acesso' : 'Validar acesso de hoje'}</button>`
         : live && waiting(f)
         ? `<a data-robot-mobile="${escapeHTML(f.id)}" href="${escapeHTML(live)}" target="_blank" rel="noopener noreferrer" style="font-size:12px; color:var(--pllugo-red); white-space:nowrap; margin-left:8px;">${waiting(f) ? 'Resolver login' : 'Acompanhar sessão'}</a>`

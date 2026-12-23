@@ -1780,6 +1780,7 @@ html{scroll-padding-top:calc(var(--sla-fixed-height,140px) + 12px)}
  }
  const schema=name=>({from:table=>new Query(name,table),rpc:(rpc,args={})=>request({schema:name,rpc,args})});
  window.pllugoSlaClient={...schema('public'),schema,operationSummary:(start,end)=>request({schema:'public',table:'operational_orders',op:'select',filters:[],orders:[],summary:'operation',operation:{start,end}}),auth:{getSession:async()=>{await ready;return {data:{session:{user:identity}}}},getUser:async()=>{await ready;return {data:{user:identity}}},onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),signOut:async()=>({error:null}),signInWithPassword:async()=>({error:{message:'Entre pelo app Pllugo.'}})}};
+ window.pllugoSlaClient.receivedSummary=(start,end)=>request({schema:'public',table:'orders',op:'select',filters:[],orders:[],summary:'received',received:{start,end}});
  window.pllugoSlaReady=ready;
  window.pllugoExportDriverReport=async report=>{
   const result=await request({driverReport:report});
@@ -2766,9 +2767,10 @@ function historyLoadStartDate() {
 async function fetchHistoryFromSupabase() {
   if (!sb) return { history: [], generated_at: null, offline: true };
   const since = historyLoadStartDate();
-  const [daysData, driversData] = await Promise.all([
+  const [daysData, driversData, received] = await Promise.all([
     fetchAllRows('sla_days', q => q.gte('date', since).order('date', { ascending: true }), SLA_DAYS_SELECT),
     fetchAllRows('sla_drivers', q => q.gte('date', since).order('date', { ascending: true }), SLA_DRIVERS_SELECT),
+    sb.receivedSummary(since,saoPauloToday()),
   ]);
 
   const driversByDaySource = new Map();
@@ -2807,7 +2809,8 @@ async function fetchHistoryFromSupabase() {
     if (!latestUpdate || row.updated_at > latestUpdate) latestUpdate = row.updated_at;
   }
 
-  const history = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+  if(received.error)throw Error(received.error.message||'Não foi possível consultar os recebidos.');
+  const history = pllugoAnjunImport.applyAnjunReceipts([...byDate.values()],received.data);
   for (const day of history) day.pllugo = mergePllugo(day.jt_real || day.jt, day.imile, day.anjun);
   return { history, generated_at: latestUpdate };
 }
@@ -3279,6 +3282,10 @@ async function upsertOrderKnowledge(knowledgeList) {
         }
         batchOperational += part.length;
       }
+      for(const part of chunkImportRows((k.shipmentDetails||[]).map(detail=>({...detail,import_batch_id:batchId})),200)){
+        const {error}=await sb.from('shipment_details').upsert(part,{onConflict:'source,unit,order_key'});
+        if(error)throw error;
+      }
       const confirmedBatch = await sb.from('import_batches').update({
         status: 'success',
         metadata: { granular_base: true, events: batchEvents, orders: batchOrders, operational_orders: batchOperational },
@@ -3589,6 +3596,7 @@ function historyForUnit(unit) {
       const u = d && d.by_unit && d.by_unit[unit];
       if (u) scoped[src] = u;
     }
+    scoped.anjun_received=day.anjun_received?.by_unit?.[unit]||null;
     return scoped;
   }).filter(day => day.jt || day.imile || day.jt_real || day.anjun);
   for (const day of history) day.pllugo = mergePllugo(day.jt_real || day.jt, day.imile, day.anjun);
@@ -3795,6 +3803,8 @@ var pllugoAnjunImport = (() => {
     anjunDashboardResults: () => anjunDashboardResults,
     anjunDate: () => anjunDate,
     anjunDriverRows: () => anjunDriverRows,
+    anjunShipmentDetails: () => anjunShipmentDetails,
+    applyAnjunReceipts: () => applyAnjunReceipts,
     buildAnjunKnowledge: () => buildAnjunKnowledge,
     isAnjunRows: () => isAnjunRows,
     matchesAnjunReport: () => matchesAnjunReport,
@@ -3823,6 +3833,51 @@ var pllugoAnjunImport = (() => {
   }
   var anjunDay = (v) => v ? new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(v)) : null;
   var anjunLatest = (a, b) => !a ? b : !b ? a : new Date(a) > new Date(b) ? a : b;
+  function anjunShipmentDetails(row) {
+    const text = (key) => anjunText(row[key]) || null;
+    const number = (key) => {
+      const raw = row[key];
+      if (raw == null || anjunText(raw) === "") return null;
+      const value = typeof raw === "number" ? raw : Number(anjunText(raw).replace(/\s/g, "").replace(",", "."));
+      if (!Number.isFinite(value) || value < 0) throw Error("Valor num\xE9rico Anjun inv\xE1lido: " + key);
+      return value;
+    };
+    const integer = (key) => {
+      const value = number(key);
+      if (value != null && !Number.isSafeInteger(value)) throw Error("Contagem Anjun inv\xE1lida: " + key);
+      return value;
+    };
+    const date = (key) => anjunDate(row[key]);
+    return {
+      version: 1,
+      scan_number: text("N\xFAmero de ordem de escaneamento"),
+      customer: text("Nome do Cliente"),
+      merchant: text("Nome do Cliente Merchant"),
+      declared_value: number("Valor Declarado"),
+      declared_currency: "BRL",
+      estimated_weight: text("Peso estimado"),
+      tag: text("Tag"),
+      created_at: date("Tempo de Cria\xE7\xE3o"),
+      promised_at: date("Hor\xE1rio em que deve ser entregue"),
+      requested_delivery_at: date("Hor\xE1rio de entrega solicitado"),
+      vehicle_released_at: date("Tempo de Libera\xE7\xE3o do Ve\xEDculo"),
+      last_tracking_at: date("\xDAltimo data de rastreio"),
+      last_tracking_description: text("Conte\xFAdo da \xDAltima Rota"),
+      indemnity_status: text("Status da Indeniza\xE7\xE3o"),
+      point: text("Ponto Respons\xE1vel"),
+      point_state: text("Estado do Ponto"),
+      hub: text("HUB de tr\xE2nsito"),
+      recipient_address: text("Endere\xE7o do Destinat\xE1rio"),
+      recipient_number: text("N\xFAmero do Destinat\xE1rio"),
+      recipient_area: text("\xC1rea de recebimento"),
+      recipient_city: text("Cidade do destinat\xE1rio"),
+      recipient_postal_code: text("CEP do destinat\xE1rio"),
+      delivery_attempts: integer("Total de Tentativas de Entrega"),
+      remaining_attempts: integer("Tentativas Restantes"),
+      occurrence_actor: text("Registrante da Ocorr\xEAncia"),
+      settlement_type: text("Tipo de liquida\xE7\xE3o")
+    };
+  }
   function summarizeAnjunOperations(operations) {
     const buckets = /* @__PURE__ */ new Map();
     for (const op of operations) {
@@ -3871,21 +3926,24 @@ var pllugoAnjunImport = (() => {
       if (statuses[status] === "delivered" && !signed) throw Error("Pedido entregue sem assinatura: importa\xE7\xE3o Anjun bloqueada.");
       const driver = anjunText(row.Entregador) || null, reason = anjunText(row["Motivo da Ocorr\xEAncia"]) || null;
       const last = [received, ofd, signed, problemAt, retained, returned].filter(Boolean).sort((a, b) => new Date(a) - new Date(b)).at(-1);
-      const normalized = { tracking, point, unit, received, ofd, signed, problemAt, retained, returned, driver, reason, last, status: statuses[status], promised: anjunDate(row["Hor\xE1rio em que deve ser entregue"]), attempts: anjunText(row["Total de Tentativas de Entrega"]) };
+      const normalized = { tracking, point, unit, received, ofd, signed, problemAt, retained, returned, driver, reason, last, status: statuses[status], promised: anjunDate(row["Hor\xE1rio em que deve ser entregue"]), attempts: anjunText(row["Total de Tentativas de Entrega"]), shipment: anjunShipmentDetails(row) };
       const old = byTracking.get(tracking);
       if (old && old.received !== received) throw Error("Remessa Anjun duplicada com data de entrada divergente.");
       if (old && JSON.stringify(old) !== JSON.stringify(normalized)) throw Error("Remessa Anjun duplicada com dados conflitantes.");
       byTracking.set(tracking, normalized);
     }
-    const values = [...byTracking.values()], orders = [], events = [], operations = [];
+    const values = [...byTracking.values()], orders = [], events = [], operations = [], details = [];
+    const stamp = /Pacotes-(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(\d{3})-/.exec(filename);
+    const observed = stamp ? anjunDate(`${stamp[1]}-${stamp[2]}-${stamp[3]} ${stamp[4]}:${stamp[5]}:${stamp[6]}`) : null;
     for (const r of values) {
       const key = r.tracking, driverKey = r.driver ? anjunNameKey(r.driver) : null;
       orders.push({ source: "anjun", order_key: key, tracking_number: r.tracking, unit: r.unit, first_received_at: r.received, last_ofd_at: r.ofd, last_driver_key: driverKey, last_driver_name: r.driver, last_delivered_at: r.signed, last_problem_at: r.problemAt, last_problem_reason: r.reason, last_event_at: r.last, current_status: r.status, last_import_kind: "anjun_received_cohort", last_import_file: filename });
       for (const [type, at] of [["received", r.received], ["ofd", r.ofd], ["delivered", r.signed], ["problem", r.problemAt], ["retained", r.retained], ["return", r.returned]]) if (at) events.push({ source: "anjun", order_key: key, tracking_number: r.tracking, event_key: ["anjun", key, type, at, driverKey || "", r.point, type === "problem" ? r.reason || "" : ""].join("|"), event_type: type, event_at: at, unit: r.unit, driver_key: driverKey, driver_name: r.driver, location: r.point, problem_reason: type === "problem" ? r.reason : null, source_report: "anjun_received_cohort", metadata: { filename, point: r.point, promised_at: r.promised, attempts: r.attempts, status: r.status } });
+      details.push({ source: "anjun", unit: r.unit, order_key: key, details: r.shipment, observed_at: observed || r.last, source_filename: filename });
       operations.push({ source: "Anjun", operational_date: anjunDay(r.received), order_key: key, tracking_number: r.tracking, order_number: r.tracking, data_granularity: "shipment", unit: r.unit, driver_name: r.driver, driver_key: driverKey, ofd_at: r.ofd, delivered_at: r.signed, last_event_at: r.last, operational_status: r.status, occurrence_type: r.reason, same_day_success: !!r.signed && anjunDay(r.signed) === anjunDay(r.received) });
     }
     const days = summarizeAnjunOperations(operations);
-    return { import_batches: { source: "anjun", filename, file_fingerprint: fingerprint, row_count: rows.length, recognized_rows: values.length, order_rows: orders.length, aggregate_rows: days.length, report_date: days.length === 1 ? days[0].date : null, metadata: { parser_version: 2, report_kind: "anjun_received_cohort", report_date_basis: "Tempo de entrada no ponto", sla_basis: "Somente pedidos com entregador e sa\xEDda em rota; assinatura no mesmo dia da entrada no ponto", duplicate_rows: rows.length - values.length, file_size: fileSize }, warnings: [] }, orders, order_events: events, operational_orders: operations, sla_days: days, sla_drivers: anjunDriverRows(days), sla_drivers_sync: true, warnings: [] };
+    return { import_batches: { source: "anjun", filename, file_fingerprint: fingerprint, row_count: rows.length, recognized_rows: values.length, order_rows: orders.length, aggregate_rows: days.length, report_date: days.length === 1 ? days[0].date : null, metadata: { parser_version: 3, report_kind: "anjun_received_cohort", report_date_basis: "Tempo de entrada no ponto", sla_basis: "Somente pedidos com entregador e sa\xEDda em rota; assinatura no mesmo dia da entrada no ponto", duplicate_rows: rows.length - values.length, file_size: fileSize }, warnings: [] }, orders, order_events: events, operational_orders: operations, shipment_details: details, sla_days: days, sla_drivers: anjunDriverRows(days), sla_drivers_sync: true, warnings: [] };
   }
   function reconcileAnjunPlan(plan, existing, unit, day) {
     const original = new Map(existing.filter((x) => x.source === "Anjun" && x.unit === unit && x.operational_date === day).map((x) => [x.order_key, x]));
@@ -3912,7 +3970,7 @@ var pllugoAnjunImport = (() => {
   function buildAnjunKnowledge(filename, rows) {
     const plan = planAnjunRows(filename, rows);
     if (plan.sla_days.length !== 1) throw Error("Importa\xE7\xE3o Anjun exige um relat\xF3rio por data de entrada no ponto.");
-    return { reportKind: "anjun_received_cohort", filename, rowCount: rows.length, reportDate: plan.sla_days[0].date, metadata: plan.import_batches.metadata, orders: plan.orders, events: plan.order_events, operationalOrders: plan.operational_orders };
+    return { reportKind: "anjun_received_cohort", filename, rowCount: rows.length, reportDate: plan.sla_days[0].date, metadata: plan.import_batches.metadata, orders: plan.orders, events: plan.order_events, operationalOrders: plan.operational_orders, shipmentDetails: plan.shipment_details };
   }
   function anjunDashboardResults(knowledgeList) {
     return knowledgeList.filter((k) => k.reportKind === "anjun_received_cohort").flatMap((k) => summarizeAnjunOperations(k.operationalOrders).map((day) => ({ source: "anjun", date: day.date, data: day, fileSize: 0 })));
@@ -3936,6 +3994,20 @@ var pllugoAnjunImport = (() => {
       value.current_status = value.last_delivered_at ? "delivered" : recent ? row.current_status : old.current_status;
       return value;
     });
+  }
+  function applyAnjunReceipts(history, payload) {
+    if (payload?.basis !== "same_day_received" || !Array.isArray(payload.rows)) throw Error("Base de recebidos Anjun indispon\xEDvel.");
+    const days = new Map(history.map((day) => [day.date, { ...day }]));
+    for (const row of payload.rows) {
+      if (row.source !== "anjun" || row.unit !== "rbp" || !/^\d{4}-\d{2}-\d{2}$/.test(row.date)) throw Error("Recebidos Anjun fora do escopo.");
+      const [total, routed, delivered, pending] = [row.total, row.routed, row.delivered, row.pending].map(Number);
+      if (![total, routed, delivered, pending].every((n) => Number.isSafeInteger(n) && n >= 0) || routed > total || delivered > total || pending !== total - delivered) throw Error("Totais de recebidos Anjun inconsistentes.");
+      const day = days.get(row.date) || { date: row.date };
+      const data = { total, entregues: delivered, pendentes: pending, recebidos: total, rota_total: routed, rota_entregues: delivered, rota_pendentes: Math.max(0, routed - delivered), problematicos: 0, desconsiderados: 0, sla: total ? Math.round(1e3 * delivered / total) / 10 : 0, drivers: [], delivery_basis: "same_day_received" };
+      day.anjun_received = { ...data, by_unit: { rbp: data } };
+      days.set(row.date, day);
+    }
+    return [...days.values()].sort((a, b) => a.date.localeCompare(b.date));
   }
   return __toCommonJS(anjun_import_exports);
 })();
@@ -4036,10 +4108,10 @@ function jtRouteSourceForDay(day) {
   return jtRouteSummary({ drivers, by_unit: byUnit, recebidos });
 }
 function sourceForDay(day, carrier) {
-  if (carrier === 'pllugo') return mergePllugo(jtRouteSourceForDay(day), day.imile, day.anjun);
+  if (carrier === 'pllugo') return mergePllugo(jtRouteSourceForDay(day), day.imile, state.mode==='geral'?day.anjun_received:day.anjun);
   if (carrier === 'jt' || carrier === 'jt_real') return jtRouteSourceForDay(day);
   if (carrier === 'imile') return day.imile;
-  if (carrier === 'anjun') return day.anjun;
+  if (carrier === 'anjun') return state.mode==='geral'?day.anjun_received:day.anjun;
   return null;
 }
 
@@ -6323,6 +6395,10 @@ function renderHero(agg, drivers) {
   pill.className = 'hero-status-pill ' + cat.cls;
   pill.textContent = cat.label + (agg.sla >= TARGET_SLA ? ' · dentro da meta' : agg.sla >= 80 ? ' · requer atenção' : ' · ação imediata');
   $('#hero-context').innerHTML = `<strong>${fmt(agg.entregues)}</strong> entregues de <strong>${fmt(agg.total)}</strong> na base elegível · <strong>${fmt(agg.pendentes)}</strong> ofensas · <strong>${fmt(agg.desconsiderados||0)}</strong> excluídos por não responsabilidade · <strong>${agg.labels.length}</strong> dia(s)`;
+  if(state.mode==='geral'&&state.carrier==='anjun'){
+    const routed=filteredHistory().reduce((sum,day)=>sum+(Number(day.anjun_received?.rota_total)||0),0);
+    $('#hero-context').innerHTML=`<strong>${fmt(agg.total)}</strong> recebidos → <strong>${fmt(routed)}</strong> saíram em rota → <strong>${fmt(agg.entregues)}</strong> entregues no mesmo dia do recebimento.<br><span style="color:var(--gray-500)">Inclui pedidos sem motorista ou sem saída. Cada dia mantém seu próprio corte à meia-noite.</span>`;
+  }
   if (state.carrier === 'jt_real' && agg.slaSameday != null) {
     const diff = +(agg.slaSameday - agg.sla).toFixed(1);
     $('#hero-context').innerHTML += ` · SLA mesmo-dia (métrica atual do dashboard) seria <strong>${agg.slaSameday.toFixed(1)}%</strong> nesse período — diferença de <strong>${diff.toFixed(1)} p.p.</strong>`;
@@ -7120,7 +7196,7 @@ function robotImportInfo(flow) {
   return {
     imported: imported ? (manual ? 'Última importação manual: ' : 'Última importação: ') + imported : 'Nenhuma importação confirmada',
     report: date ? 'Dados de ' + date : '',
-    attempt: local ? 'Automático no Chrome deste computador.' + (stamp(flow.started_at) ? ' Última tentativa: ' + stamp(flow.started_at) : '') : manual && flow.enabled === false ? 'Atualização automática pausada.' : stamp(flow.started_at) ? 'Última tentativa: ' + stamp(flow.started_at) : '',
+    attempt: local ? (flow.schedule?.agent==='codex'?'Agente no Chrome deste computador · a cada 2h, das 9h às 23h.':'Automático no Chrome deste computador.') + (stamp(flow.started_at) ? ' Última tentativa: ' + stamp(flow.started_at) : '') : manual && flow.enabled === false ? 'Atualização automática pausada.' : stamp(flow.started_at) ? 'Última tentativa: ' + stamp(flow.started_at) : '',
     manual: manual ? 'Manual · ' + imported : '',
     local: local ? 'Chrome local' + (imported ? ' · ' + imported : ' · aguardando primeira importação') : '',
   };
@@ -7137,7 +7213,8 @@ function applyRobotManualImports(rows, receipts) {
 
 function robotImportOverdue(flow, now = Date.now()) {
   const imported = flow.last_import_at ? Date.parse(flow.last_import_at) : NaN;
-  return Number.isFinite(imported) && Number.isFinite(now) && now - imported > 60 * 60 * 1000;
+  const minutes=flow.id==='anjun-entrada-rbp'&&flow.schedule?.agent==='codex'?120:60;
+  return Number.isFinite(imported) && Number.isFinite(now) && now - imported > minutes * 60 * 1000;
 }
 
 function robotLocalFlow(flow) {
@@ -7183,16 +7260,17 @@ async function refreshRobotPanel() {
     }
     body.innerHTML = rows.map(f => {
       const info = robotImportInfo(f);
+      const agent=f.id==='anjun-entrada-rbp'&&f.schedule?.agent==='codex';
       const overdue = robotImportOverdue(f);
       const dotColor = needsHuman(f) ? '#e5484d' : overdue ? '#d98309' : (f.enabled !== false || info.local) && f.status === 'running' ? '#f5a623' : '#30a46c';
-      const warning = overdue ? '<div><span class="robot-import-warning" role="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>Mais de 1h sem atualização</span></div>' : '';
+      const warning = overdue ? '<div><span class="robot-import-warning" role="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>Mais de '+(agent?'2h':'1h')+' sem atualização</span></div>' : '';
       const live = !info.local && f.enabled !== false && f.status === 'running' && !stale(f) ? robotLiveUrl(f.live_view_url) : null;
       const label = info.manual || (info.local ? (waiting(f) || f.status === 'needs_attention' ? 'Validar no Chrome do computador local' : needsHuman(f) ? 'Falha na última tentativa local' : f.status === 'running' ? 'Atualizando no Chrome local' : info.local) : (f.message?.startsWith('Acesso validado;') && !robotDailyLoginDue(f) ? 'Acesso validado hoje' : stale(f) ? 'Execução interrompida; aguardando retomada automática' : needsHuman(f) ? (f.error?.startsWith('Execução interrompida') ? 'Tentativa interrompida; retomada automática' : 'Falha na última tentativa') : f.finished_at ? robotTimeAgo(f.finished_at) : f.status === 'running' ? 'Em execução' : 'Nunca rodou'));
       const canStart = !info.local && f.enabled !== false && robotStartableFlow(f.id) && (robotDailyLoginDue(f) || stale(f) || f.status === 'error' || f.status === 'needs_attention');
       const localRequest=localRequests.find(r=>r.flow_id===f.id&&robotLocalRequestActive(r));
-      const localResolve=info.local&&['anjun-entrada-rbp','imile-ofd-maua','imile-ofd-maua2','imile-ofd-rbp'].includes(f.id)&&(needsHuman(f)||overdue||localRequest||robotLoginPending.has(f.id));
+      const localResolve=info.local&&!agent&&['anjun-entrada-rbp','imile-ofd-maua','imile-ofd-maua2','imile-ofd-rbp'].includes(f.id)&&(needsHuman(f)||overdue||localRequest||robotLoginPending.has(f.id));
       const localHint=localResolve?`<div style="font-size:11px;margin-top:4px">${escapeHTML(localRequest?.message||(f.id.startsWith('imile-')?'Valide o e-mail pelo app. O computador da operação precisa estar ligado e conectado.':'Resolver inicia a automação no computador da operação. Se aparecer código, valide no Chrome para continuar.'))}</div>`:'';
-      const rightSide = localResolve?robotLocalResolveButton(f,localRequest,robotLoginPending.has(f.id)):canStart
+      const rightSide = agent?'<a href="https://newsupplier.anjunexpress.com/#/views/packageCenter/packageQuery" target="_blank" rel="noopener noreferrer" style="font-size:12px;color:var(--pllugo-red)">Abrir Anjun no Chrome local</a>':localResolve?robotLocalResolveButton(f,localRequest,robotLoginPending.has(f.id)):canStart
         ? `<button type="button" data-robot-login="${escapeHTML(f.id)}" ${robotLoginPending.has(f.id) ? 'disabled' : ''} style="border:0; background:none; font:inherit; font-size:12px; color:var(--pllugo-red); cursor:pointer; margin-left:8px;">${robotLoginPending.has(f.id) ? 'Preparando…' : f.status === 'error' ? 'Tentar atualização' : f.status === 'needs_attention' ? 'Resolver acesso' : 'Validar acesso de hoje'}</button>`
         : live && waiting(f)
         ? `<a data-robot-mobile="${escapeHTML(f.id)}" href="${escapeHTML(live)}" target="_blank" rel="noopener noreferrer" style="font-size:12px; color:var(--pllugo-red); white-space:nowrap; margin-left:8px;">${waiting(f) ? 'Resolver login' : 'Acompanhar sessão'}</a>`

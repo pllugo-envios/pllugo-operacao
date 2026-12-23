@@ -7,12 +7,12 @@ export function includeAnjun(html){
  change('function mergePllugo(jt, imile) {','function mergePllugo(jt, imile, anjun) {');
  change('for (const src of [jt, imile])','for (const src of [jt, imile, anjun])');
  change('mergePllugo(day.jt_real || day.jt, day.imile)','mergePllugo(day.jt_real || day.jt, day.imile, day.anjun)');
- change('mergePllugo(jtRouteSourceForDay(day), day.imile)','mergePllugo(jtRouteSourceForDay(day), day.imile, day.anjun)');
+ change('mergePllugo(jtRouteSourceForDay(day), day.imile)',"mergePllugo(jtRouteSourceForDay(day), day.imile, state.mode==='geral'?day.anjun_received:day.anjun)");
  change('jt: null, imile: null, jt_real: null','jt: null, imile: null, jt_real: null, anjun: null');
  change("['jt', 'imile', 'jt_real']","['jt', 'imile', 'jt_real', 'anjun']");
  change('day.jt || day.imile || day.jt_real','day.jt || day.imile || day.jt_real || day.anjun');
  change('[day.jt_real || day.jt, day.imile]','[day.jt_real || day.jt, day.imile, day.anjun]');
- change("if (carrier === 'imile') return day.imile;","if (carrier === 'imile') return day.imile;\n  if (carrier === 'anjun') return day.anjun;");
+ change("if (carrier === 'imile') return day.imile;","if (carrier === 'imile') return day.imile;\n  if (carrier === 'anjun') return state.mode==='geral'?day.anjun_received:day.anjun;");
  change("if ((carrier === 'pllugo' || carrier === 'imile') && day.imile) sources.push({ list: day.imile.drivers, carrier: 'iMile' });","if ((carrier === 'pllugo' || carrier === 'imile') && day.imile) sources.push({ list: day.imile.drivers, carrier: 'iMile' });\n    if ((carrier === 'pllugo' || carrier === 'anjun') && day.anjun) sources.push({ list: day.anjun.drivers || [], carrier: 'Anjun' });");
  change("if (label === 'Pllugo') return 'pllugo';","if (label === 'Pllugo') return 'pllugo';\n  if (label === 'Anjun') return 'anjun';");
  change("if (state.carrier === 'imile') return src.includes('imile');","if (state.carrier === 'imile') return src.includes('imile');\n  if (state.carrier === 'anjun') return src.includes('anjun');");
