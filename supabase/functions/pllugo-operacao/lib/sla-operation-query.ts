@@ -15,15 +15,15 @@ export function operationSummarySql(input:any,source:(table:string)=>string,para
    (o.ofd_at AT TIME ZONE 'America/Sao_Paulo')::date AS date,
    o.driver_name,o.operational_date,0 AS evidence_rank
   FROM ${operations} o
-  WHERE o.source IN ('J&T','Anjun') AND o.unit IN ('maua','maua2','rbp') AND NULLIF(btrim(o.driver_name),'') IS NOT NULL AND o.ofd_at>=${from} AND o.ofd_at<${until}
+  WHERE o.source IN ('J&T','Anjun') AND o.unit IN ('maua','maua2','rbp') AND (o.source='Anjun' OR NULLIF(btrim(o.driver_name),'') IS NOT NULL) AND o.ofd_at>=${from} AND o.ofd_at<${until}
   UNION ALL
   SELECT 'Anjun',e.unit,e.order_key,e.event_at,NULL::timestamptz,NULL::text,
    (e.event_at AT TIME ZONE 'America/Sao_Paulo')::date,e.driver_name,NULL::date,1
   FROM ${events} e
-  WHERE e.source='anjun' AND e.event_type='ofd' AND e.unit IN ('maua','maua2','rbp') AND NULLIF(btrim(e.driver_name),'') IS NOT NULL AND e.event_at>=${from} AND e.event_at<${until}
+  WHERE e.source='anjun' AND e.event_type='ofd' AND e.unit IN ('maua','maua2','rbp') AND e.event_at>=${from} AND e.event_at<${until}
  ), dispatches AS (
   SELECT DISTINCT ON (source,unit,date,order_key) * FROM dispatch_candidates
-  ORDER BY source,unit,date,order_key,ofd_at DESC,evidence_rank,operational_date DESC
+  ORDER BY source,unit,date,order_key,ofd_at DESC,(NULLIF(btrim(driver_name),'') IS NULL),evidence_rank,operational_date DESC
  ), anjun_signatures AS (
   SELECT unit,order_key,(event_at AT TIME ZONE 'America/Sao_Paulo')::date AS date,max(event_at) AS delivered_at
   FROM ${events} WHERE source='anjun' AND event_type='delivered' AND unit IN ('maua','maua2','rbp') AND event_at>=${from} AND event_at<${until}
@@ -35,13 +35,13 @@ export function operationSummarySql(input:any,source:(table:string)=>string,para
   FROM dispatches d LEFT JOIN ${orders} c ON c.source=CASE d.source WHEN 'J&T' THEN 'jt' ELSE 'anjun' END AND c.unit=d.unit AND c.order_key=d.order_key
   LEFT JOIN anjun_signatures a ON d.source='Anjun' AND a.unit=d.unit AND a.order_key=d.order_key AND a.date=d.date
  ), routes AS (
-  SELECT d.source,d.unit,d.date,d.driver_name,count(*)::bigint AS total,
+  SELECT d.source,d.unit,d.date,COALESCE(NULLIF(btrim(d.driver_name),''),'Sem motorista identificado') AS driver_name,count(*)::bigint AS total,
    count(*) FILTER(WHERE d.delivered_same_day)::bigint AS delivered,
    count(*) FILTER(WHERE NOT d.delivered_same_day)::bigint AS pending,
    count(*) FILTER(WHERE NULLIF(btrim(d.occurrence_type),'') IS NOT NULL AND NOT d.delivered_same_day)::bigint AS problems,
    'same_day_route'::text AS delivery_basis
   FROM route_results d
-  GROUP BY d.source,d.unit,d.date,d.driver_name
+  GROUP BY d.source,d.unit,d.date,COALESCE(NULLIF(btrim(d.driver_name),''),'Sem motorista identificado')
  ), imile AS (
   SELECT 'iMile'::text AS source,u.key AS unit,s.date,
    COALESCE(NULLIF(btrim(d->>'name'),''),'Sem motorista identificado') AS driver_name,

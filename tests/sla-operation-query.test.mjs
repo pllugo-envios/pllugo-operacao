@@ -36,10 +36,10 @@ test('conta somente entrega no dia da rota, deduplica pedidos e conserva o recor
  const value=slaResult((await db.query(compiled.text,compiled.values)).rows,compiled).data;
  assert.equal(value.start,'2026-11-02');assert.equal(value.end,'2026-11-02');assert.ok(value.rows.every(r=>r.unit==='rbp'));
  const totals=value.rows.reduce((s,r)=>({total:s.total+Number(r.total),delivered:s.delivered+Number(r.delivered),pending:s.pending+Number(r.pending)}),{total:0,delivered:0,pending:0});
- assert.deepEqual(totals,{total:103,delivered:82,pending:21});assert.equal(value.basis,'same_day_route');
+ assert.deepEqual(totals,{total:105,delivered:82,pending:23});assert.equal(value.basis,'same_day_route');
  const anjun=value.rows.find(r=>r.source==='Anjun');assert.equal(anjun.total,1);assert.equal(anjun.delivered,1);assert.equal(anjun.pending,0);
  assert.equal(value.rows.find(r=>r.driver_name==='Bruno').total,1);assert.equal(value.rows.find(r=>r.driver_name==='Carlos').delivered,0);
- assert.ok(!value.rows.some(r=>r.driver_name==='Sem motorista identificado'),'Entrega sem saída comprovada não entra no SLA das rotas.');
+ assert.equal(value.rows.find(r=>r.driver_name==='Sem motorista identificado').total,2,'Saídas Anjun comprovadas entram mesmo sem motorista.');
  assert.ok(value.rows.every(r=>Number(r.total)===Number(r.delivered)+Number(r.pending)));
  const admin=compileSlaQuery(request(),{isAdmin:true,units:[]});const all=slaResult((await db.query(admin.text,admin.values)).rows,admin).data;assert.ok(all.rows.some(r=>r.unit==='maua'));
  assert.equal((await db.query("SELECT count(*)::int n FROM orders")).rows[0].n,6);
@@ -103,5 +103,32 @@ test('Anjun preserva a rota antiga ao reimportar coorte reexpedida e deduplica e
  const c=compileSlaQuery(request(),{isAdmin:false,units:['rbp'],allUnits:false});const data=slaResult((await db.query(c.text,c.values)).rows,c).data;
  assert.equal(data.rows.length,1);assert.deepEqual([data.rows[0].driver_name,data.rows[0].total,data.rows[0].delivered,data.rows[0].pending],['Motorista antigo',2,1,1]);
  assert.equal((await db.query('SELECT count(*)::int n FROM order_events')).rows[0].n,6);
+ }finally{await db.close()}
+});
+
+test('Anjun inclui saída sem nome com prova de rota, sem duplicar nem aceitar entrega fora do dia',async()=>{
+ const db=new PGlite();try{
+ await db.exec(`CREATE TABLE orders(source text,unit text,order_key text,last_driver_name text,last_ofd_at timestamptz,last_delivered_at timestamptz);
+ CREATE TABLE operational_orders(source text,unit text,order_key text,driver_name text,operational_date date,ofd_at timestamptz,delivered_at timestamptz,occurrence_type text);
+ CREATE TABLE sla_days(date date,source text,by_unit jsonb,updated_at timestamptz);
+ CREATE TABLE order_events(source text,unit text,order_key text,event_type text,event_at timestamptz,driver_name text);
+ INSERT INTO operational_orders VALUES
+ ('Anjun','rbp','SIGNED',NULL,'2026-11-02','2026-11-02T10:00-03:00','2026-11-02T23:59:59-03:00',NULL),
+ ('Anjun','rbp','LATE',' ','2026-11-02','2026-11-02T10:00-03:00','2026-11-03T00:00-03:00',NULL),
+ ('Anjun','rbp','NO_ROUTE',NULL,'2026-11-02',NULL,'2026-11-02T11:00-03:00',NULL),
+ ('Anjun','rbp','NAMED',NULL,'2026-11-02','2026-11-02T10:00-03:00',NULL,NULL),
+ ('J&T','rbp','JT_UNCHANGED',NULL,'2026-11-02','2026-11-02T10:00-03:00',NULL,NULL);
+ INSERT INTO order_events VALUES
+ ('anjun','rbp','SIGNED','ofd','2026-11-02T10:00-03:00',NULL),
+ ('anjun','rbp','HISTORICAL','ofd','2026-11-02T11:00-03:00',' '),
+ ('anjun','rbp','HISTORICAL','ofd','2026-11-02T11:00-03:00',NULL),
+ ('anjun','rbp','HISTORICAL','delivered','2026-11-02T12:00-03:00',NULL),
+ ('anjun','rbp','NAMED','ofd','2026-11-02T10:00-03:00','Ana'),
+ ('anjun','maua','OTHER_UNIT','ofd','2026-11-02T10:00-03:00',NULL);`);
+ const c=compileSlaQuery(request(),{isAdmin:false,units:['rbp'],allUnits:false});
+ const data=slaResult((await db.query(c.text,c.values)).rows,c).data;
+ assert.equal(data.rows.length,2);
+ const unknown=data.rows.find(r=>r.driver_name==='Sem motorista identificado');assert.deepEqual([unknown.total,unknown.delivered,unknown.pending],[3,2,1]);
+ assert.equal(data.rows.find(r=>r.driver_name==='Ana').total,1);assert.ok(data.rows.every(r=>r.source==='Anjun'&&r.unit==='rbp'));
  }finally{await db.close()}
 });

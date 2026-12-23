@@ -25,6 +25,13 @@ test('meta e SLA usam os totais das rotas com entregas concluídas no mesmo dia'
  assert.equal(model.total,20);assert.equal(model.delivered,17);assert.equal(model.sla,85);assert.equal(model.pending,3);assert.equal(model.needed,2);assert.equal(model.drivers.length,2);
  assert.equal(model.total,model.delivered+model.pending);assert.ok(model.drivers.every(d=>d.total===d.delivered+d.pendentes&&d.sla<=100));
 });
+
+test('saída sem motorista participa do volume e da meta sem inventar pessoa no ranking',()=>{
+ const model=scope.buildOperationModel({rows:[row('rbp','Anjun','Ana',100,90,10),row('rbp','Anjun','Sem motorista identificado',8,0,8)]},'rbp','anjun',['rbp']);
+ assert.equal(model.total,108);assert.equal(model.delivered,90);assert.equal(model.pending,18);assert.equal(model.needed,13);
+ assert.equal(model.activeDrivers,1);assert.equal(model.drivers.length,1);assert.equal(model.drivers[0].name,'Ana');assert.equal(model.units[0].unidentified,8);
+ assert.equal(model.units[0].drivers.reduce((sum,d)=>sum+d.assignedToGoal,0)+model.units[0].unallocated,model.needed);
+});
 test('prioridades mantêm somente motoristas abaixo da meta e ordenam pelas maiores pendências',()=>{
  const model=scope.buildOperationModel({rows:[row('rbp','Anjun','A',100,80,20),row('rbp','Anjun','B',100,50,50),row('rbp','Anjun','C',20,19,1)]},'rbp','anjun',['rbp']);
  assert.deepEqual(Array.from(model.units[0].drivers,d=>d.name),['B','A']);
