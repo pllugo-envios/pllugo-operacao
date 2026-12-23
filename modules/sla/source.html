@@ -3386,6 +3386,15 @@ function inferUnitFromRow(row) {
   if (station === 'DS PMU' || station === 'PMU') return 'maua2';
   if (station === 'DS MAU' || /\bDS\s*MAU\b/.test(station)) return 'maua';
   if (station === 'DS RBI' || /\bDS\s*RBI\b/.test(station)) return 'rbp';
+  // A parcel may be signed at another station. The dispatch station owns
+  // the route; never infer it from the signing station or an unrelated cell.
+  const deliveryBase = Object.entries(row || {}).find(([key,value]) =>
+    ['BASE DE ENTREGA','PDD DE ENTREGA','派件网点'].includes(normalizeSearchText(key).trim()) && String(value ?? '').trim());
+  if (deliveryBase) {
+    const base = normalizeSearchText(deliveryBase[1]);
+    const maua = /\bMAUA(?:-SP)?\b/.test(base), rbp = /\bRBP(?:-SP)?\b|RIBEIRAO[ -]PIRES/.test(base);
+    return maua === rbp ? null : maua ? 'maua' : 'rbp';
+  }
   const values = Object.values(row || {}).filter(v => v != null && String(v).trim() !== '').map(normalizeSearchText);
   const joined = values.join(' | ');
   if (/\bF?\s*MAUA(?:-SP)?\b/.test(joined) || joined.includes('MAUA-SP')) return 'maua';
