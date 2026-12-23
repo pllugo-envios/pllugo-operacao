@@ -3445,7 +3445,7 @@ function historyForUnit(unit) {
     }
     scoped.anjun_received=day.anjun_received?.by_unit?.[unit]||null;
     return scoped;
-  }).filter(day => day.jt || day.imile || day.jt_real);
+  }).filter(day => day.jt || day.imile || day.jt_real || day.anjun_received);
   for (const day of history) day.pllugo = mergePllugo(day.jt_real || day.jt, day.imile);
   return history;
 }

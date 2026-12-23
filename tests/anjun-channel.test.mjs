@@ -38,7 +38,7 @@ test('unit and monthly summaries include Anjun without inheriting another unit o
  assert.equal(scope.historyForUnit('maua2')[0].anjun.total,25);assert.equal(scope.historyForUnit('rbp').length,0);
  const result=monthlySummary([{date:'2026-11-06',source:'jt',by_unit:{maua2:source(100,60)}},{date:'2026-11-06',source:'jt_real',by_unit:{maua2:j}},{date:'2026-11-06',source:'anjun',by_unit:{maua2:a}}],'2026-11');
  assert.equal(result.volume,125);assert.equal(result.delivered,100);assert.deepEqual(result.sources,['J&T','Anjun']);assert.equal(result.units.length,1);
- assert.ok(html.includes('Aguardando dados da Anjun'));assert.ok(html.includes("state.carrier==='anjun'&&!filteredHistory().some(day=>day.anjun)"));
+ assert.ok(html.includes('Aguardando dados da Anjun'));assert.ok(html.includes("state.carrier==='anjun'&&!filteredHistory().some(day=>state.mode==='geral'?day.anjun_received:day.anjun)"));
 });
 test('channel schema accepts Anjun and preserves existing data and duplicate protection',async()=>{
  const db=new PGlite();try{

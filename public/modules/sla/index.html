@@ -3598,7 +3598,7 @@ function historyForUnit(unit) {
     }
     scoped.anjun_received=day.anjun_received?.by_unit?.[unit]||null;
     return scoped;
-  }).filter(day => day.jt || day.imile || day.jt_real || day.anjun);
+  }).filter(day => day.jt || day.imile || day.jt_real || day.anjun || day.anjun_received);
   for (const day of history) day.pllugo = mergePllugo(day.jt_real || day.jt, day.imile, day.anjun);
   return history;
 }
@@ -6702,7 +6702,7 @@ function applyModeVisibility() {
   vis('#ranking-section', mode==='operacao'&&state.operationView==='motoristas');
 }
 function refresh() {
-  const waiting=state.mode!=='operacao'&&state.carrier==='anjun'&&!filteredHistory().some(day=>day.anjun);
+  const waiting=state.mode!=='operacao'&&state.carrier==='anjun'&&!filteredHistory().some(day=>state.mode==='geral'?day.anjun_received:day.anjun);
   document.body.classList.toggle('anjun-awaiting',waiting);
   const placeholder=document.getElementById('anjun-awaiting-panel');if(placeholder)placeholder.hidden=!waiting;
   if(waiting){document.getElementById('window-info').textContent='—';document.getElementById('day-count').textContent='0';return;}
