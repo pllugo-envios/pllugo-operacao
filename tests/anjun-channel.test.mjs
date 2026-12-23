@@ -49,3 +49,12 @@ test('channel schema accepts Anjun and preserves existing data and duplicate pro
  assert.equal((await db.query('SELECT count(*)::int n FROM sla_days')).rows[0].n,2);await assert.rejects(db.query("INSERT INTO sla_days VALUES('2026-11-06','anjun')"),/duplicate key/);
  }finally{await db.close()}
 });
+
+test('recebidos por unidade aparecem antes de carregar o resumo legado das rotas',()=>{
+ const previous=scope.state.mode;try{
+  scope.state.mode='geral';const received={...source(10,4),recebidos:10,rota_total:7};
+  scope.DASH_DATA.history=[{date:'2026-12-22',anjun:{...source(7,4),by_unit:null},anjun_received:{...received,by_unit:{rbp:received}}}];
+  const rbp=scope.historyForUnit('rbp');assert.equal(rbp.length,1);assert.equal(rbp[0].anjun,null);assert.equal(scope.sourceForDay(rbp[0],'anjun').total,10);assert.equal(scope.aggregate(rbp,'anjun').entregues,4);
+  assert.equal(scope.historyForUnit('maua').length,0);
+ }finally{scope.state.mode=previous;}
+});
