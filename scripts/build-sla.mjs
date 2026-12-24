@@ -8,9 +8,11 @@ export async function buildSla(){
  const brandCatalog=Object.fromEntries(CLIENTS.map(name=>[name,{slug:clientSlug(name),logo:'../../'+clientLogo(name).replace(/^\//,'')}]));
  const replace=(from,to)=>{if(!html.includes(from))throw Error('SLA integration anchor changed: '+from.slice(0,80));html=html.replace(from,to)};
  replace('/* SLA_OPERATION_MODULE */',await readFile('modules/sla/operation.js','utf8'));
+ replace('/* SLA_GENERAL_MODULE */',await readFile('modules/sla/general.js','utf8'));
  const anjun=await build({entryPoints:['lib/anjun-import.js'],bundle:true,write:false,format:'iife',globalName:'pllugoAnjunImport',platform:'browser',target:['es2020']});
  replace('/* SLA_ANJUN_IMPORT_MODULE */',anjun.outputFiles[0].text);
  replace('</head>','<style>'+await readFile('modules/sla/operation.css','utf8')+'</style></head>');
+ replace('</head>','<style>'+await readFile('modules/sla/general.css','utf8')+'</style></head>');
  replace('<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1"></script>','<script src="vendor/chart-4.4.1.js"></script>');
  replace('<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>','');
  replace('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>','<script>'+await readFile('modules/sla/bridge.js','utf8')+'</script>');

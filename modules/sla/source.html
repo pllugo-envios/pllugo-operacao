@@ -1012,7 +1012,7 @@
 
     <div class="base-intel-strip" id="base-intel-strip">
       <button type="button" class="base-intel-card" data-base-drill="backlog">
-        <span>Backlog do dia</span><strong id="base-strip-backlog">—</strong><small>recebidos até 11:30 sem OFD</small>
+        <span>Backlog do dia</span><strong id="base-strip-backlog">—</strong><small>recebidos sem saída, exceto triagem</small>
       </button>
       <button type="button" class="base-intel-card warn" data-base-drill="retidos3">
         <span>Retidos &gt; 3 dias</span><strong id="base-strip-retidos3">—</strong><small>pendentes fora da rota</small>
@@ -1021,7 +1021,7 @@
         <span>Retidos &gt; 6 dias</span><strong id="base-strip-retidos6">—</strong><small>fila crítica</small>
       </button>
       <button type="button" class="base-intel-card" data-base-drill="received-route">
-        <span>Recebidos → Rota</span><strong id="base-strip-route-rate">—</strong><small>sobre elegíveis até 11:30</small>
+        <span>Recebidos → Rota</span><strong id="base-strip-route-rate">—</strong><small>sobre recebidos elegíveis do período</small>
       </button>
     </div>
 
@@ -3483,6 +3483,7 @@ function unitMapForDay(day) {
 
 let state = { mode: 'geral', operationView: 'motoristas', period: 1, customDay: null, customStart: null, customEnd: null, carrier: 'pllugo', unit: 'all', selectedDriver: null, sort: { col: 'pendentes', dir: 'desc' } };
 /* SLA_OPERATION_MODULE */
+/* SLA_GENERAL_MODULE */
 /* SLA_ANJUN_IMPORT_MODULE */
 let charts = { sla: null, vol: null, detail: null };
 
@@ -4428,6 +4429,7 @@ function entityCardHtml(name, agg, action, note='') {
   return `<div class="entity-card" ${action?`data-action="${action}"`:''}><div class="entity-head"><span class="entity-name">${escapeHTML(name)}</span><span class="pill ${cat.cls}">${cat.label}</span></div><div class="entity-value" style="color:${cat.color}">${fmtPct(agg.sla)}</div><div class="entity-meta"><div><span>Base</span><strong>${fmt(agg.total)}</strong></div><div><span>Ofensas</span><strong>${fmt(loss)}</strong></div><div><span>Excluídos</span><strong>${fmt(agg.desconsiderados||0)}</strong></div></div></div>`;
 }
 function renderUnitAndClientPerformance() {
+  if(state.mode==='geral'){generalUnitCards();return;}
   const ug=$('#unit-performance-grid'), cg=$('#client-performance-grid'); if(!ug||!cg)return;
   const units=window.pllugoSlaScope?.units||['maua','maua2','rbp'];
   ug.innerHTML=units.map(unit=>entityCardHtml(unitLabel(unit),aggregate(filterHistoryPeriod(historyForUnit(unit)),state.carrier),'unit:'+unit,'importe dados da unidade')).join('');
@@ -4907,6 +4909,7 @@ function baseTypeTitle(type) {
 
 /* ---------- faixa executiva da Visão Geral ---------- */
 function renderBaseStrip() {
+  if(state.mode==='geral'){renderGeneralStockStrip();return;}
   const s = BASE_CACHE.summary;
   const load = BASE_CACHE.loading ? '…' : '—';
   setText('#base-strip-backlog', s ? bmNum(s.backlog.length) : load);
@@ -5550,6 +5553,8 @@ function bmInstallHandlers() {
   $('#base-intel-strip')?.addEventListener('click', e => {
     const drill = e.target.closest('[data-base-drill]');
     if (!drill) return;
+    if(state.mode==='geral'&&['backlog','retidos3','retidos6'].includes(drill.dataset.baseDrill)){openGeneralDetails(drill.dataset.baseDrill);return;}
+    if(state.mode==='geral'&&drill.dataset.baseDrill==='received-route')return;
     bmOpenTarget(drill.dataset.baseDrill);
   });
 
@@ -6177,10 +6182,12 @@ function applyModeVisibility() {
   const audit=$('#receipt-audit');if(audit)audit.hidden=mode!=='geral';
   vis('#data-quality-banner', mode==='geral'||mode==='operacao'||mode==='torre'||mode==='base');
   vis('#hero-section', mode==='geral');
-  vis('#executive-kpis', mode==='geral');
+  vis('#executive-kpis', false);
   vis('#base-intel-strip', mode==='geral');
   vis('#overview-grid', mode==='geral');
-  vis('#priorities-section', mode==='geral');
+  vis('#priorities-section', false);
+  vis('#general-stock-note',mode==='geral');
+  if(mode!=='geral'&&$('#general-details')?.open)$('#general-details').close();
   vis('#charts-row', mode==='geral');
   vis('#operation-section', mode==='operacao');
   vis('#operation-summary', mode==='operacao'&&state.operationView==='resumo');
@@ -6190,27 +6197,7 @@ function applyModeVisibility() {
   vis('#ofensores-section', mode==='operacao'&&state.operationView==='ofensores');
   vis('#ranking-section', mode==='operacao'&&state.operationView==='motoristas');
 }
-function renderReceiptAudit(filtered) {
-  let panel=$('#receipt-audit');
-  if(!panel){panel=document.createElement('section');panel.id='receipt-audit';panel.style.cssText='margin:12px 0 20px;padding:16px 20px;border:1px solid var(--gray-200);border-radius:16px;background:#fff';$('#hero-section').after(panel);}
-  panel.hidden=state.mode!=='geral';if(panel.hidden)return;
-  let raw=0,eligible=0,triage=0,unknown=0;const cities=new Map();
-  const names={maua:'Mauá · Unidade 1',maua2:'Mauá · Unidade 2',rbp:'Ribeirão Pires'},labels={jt:'J&T',imile:'iMile',anjun:'Anjun'};
-  for(const day of filtered)for(const carrier of ['jt','imile','anjun']){
-    if(state.carrier!=='pllugo'&&state.carrier!==carrier&&!(carrier==='jt'&&state.carrier==='jt_real'))continue;
-    const src=day[carrier+'_received'];if(!src)continue;
-    for(const [unit,part]of Object.entries(src.by_unit||{[state.unit||'all']:src})){
-      const audit=part.receipt_audit;if(!audit?.territory_applied)continue;
-      raw+=audit.raw_total;eligible+=part.total;triage+=audit.triage;unknown+=audit.unknown;
-      for(const city of audit.cities){const key=[unit,carrier,city.classification,city.city].join('|');const old=cities.get(key)||{unit,carrier,classification:city.classification,city:city.city,quantity:0};old.quantity+=Number(city.quantity)||0;cities.set(key,old);}
-    }
-  }
-  const missing=['jt','imile','anjun'].filter(c=>(state.carrier==='pllugo'||state.carrier===c||c==='jt'&&state.carrier==='jt_real')&&filtered.some(d=>Number((c==='jt'?(d.jt||d.jt_real):d[c])?.total)>0&&!d[c+'_received']));
-  panel.hidden=!raw&&!cities.size&&!missing.length;if(panel.hidden)return;
-  const metric=(label,value,color)=>'<div style="min-width:120px"><div style="font-size:11px;color:var(--gray-500)">'+label+'</div><strong style="font-size:22px;color:'+color+'">'+fmt(value)+'</strong></div>';
-  panel.innerHTML='<div style="font-weight:700;margin-bottom:12px">Recebimentos e triagem</div><div style="display:flex;gap:22px;flex-wrap:wrap">'+metric('Recebidos no relatório',raw,'var(--gray-700)')+metric('Elegíveis para SLA',eligible,'var(--success)')+metric('Erro de triagem',triage,'var(--danger)')+metric('Destino a conferir',unknown,'var(--warning)')+'</div><p style="font-size:11px;color:var(--gray-500);margin:10px 0 0">Mauá: destinatário em Mauá. Ribeirão: Ribeirão Pires ou Rio Grande da Serra. Erros de triagem e destinos não informados permanecem registrados fora do cálculo do SLA de recebimento.</p>'+(cities.size?'<details style="margin-top:10px;font-size:12px"><summary style="cursor:pointer;color:var(--brand)">Ver destinos separados do SLA</summary><div style="overflow:auto;margin-top:10px"><table style="width:100%;font-size:11px;text-align:left"><thead><tr><th>Unidade</th><th>Cliente</th><th>Município de destino</th><th>Classificação</th><th>Pedidos</th></tr></thead><tbody>'+[...cities.values()].sort((a,b)=>b.quantity-a.quantity).map(c=>'<tr><td>'+escapeHTML(names[c.unit]||c.unit)+'</td><td>'+labels[c.carrier]+'</td><td>'+escapeHTML(c.city)+'</td><td>'+(c.classification==='unknown'?'Conferir destino':'Erro de triagem')+'</td><td>'+fmt(c.quantity)+'</td></tr>').join('')+'</tbody></table></div></details>':'');
-  if(missing.length)panel.insertAdjacentHTML('beforeend','<p style="margin:10px 0 0;font-size:11px;color:var(--warning)">Há dias sem relatório de recebimento disponível: '+missing.map(c=>labels[c]).join(', ')+'. Esses dias não compõem a base recebida do SLA Geral.</p>');
-}
+function renderReceiptAudit(filtered) { renderGeneralTriage(filtered); }
 function refresh() {
   if(state.mode==='operacao'){applyModeVisibility();renderOperationDashboard();return;}
   setSlaLoading('operation',false);

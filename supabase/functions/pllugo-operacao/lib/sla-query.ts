@@ -4,6 +4,7 @@ import type {UnitScope} from './unit-scope.ts';
 import {scopedSlaSource} from './sla-scope.ts';
 import {operationSummarySql} from './sla-operation-query.ts';
 import {receivedSummarySql} from './sla-received-query.ts';
+import {generalQuerySql} from './sla-general-query.ts';
 const reads:Record<string,string[]>={public:['sla_days','sla_drivers','tower_snapshots','tower_status','orders','order_events','operational_orders','v_order_current_intelligence','driver_interventions','driver_profiles','robot_flow_status','robot_login_requests','robot_local_requests','robot_manual_import_status'],app:['bases','drivers','announcements','unmatched_aliases','tickets','ticket_events','alerts']};
 const writes:Record<string,string[]>={sla_days:['upsert'],sla_drivers:['upsert','delete'],tower_snapshots:['upsert'],tower_status:['upsert'],orders:['upsert'],order_events:['upsert'],operational_orders:['upsert'],import_batches:['insert','update'],driver_interventions:['insert']};
 const rpcs:Record<string,{args:Record<string,string>,scalar?:boolean}>={
@@ -31,6 +32,11 @@ export function compileSlaQuery(q:any,scope?:UnitScope){
   if(q.conflict!=='source,unit,order_key'||!Array.isArray(q.rows)||q.rows.some((r:any)=>r.source!=='anjun'||r.unit!=='rbp'||!r.details||typeof r.details!=='object'||Array.isArray(r.details)))return fail();
  }
  if(op==='select'?!reads[q.schema]?.includes(q.table):q.schema!=='public'||q.table!=='shipment_details'&&!writes[q.table]?.includes(op))return fail();
+ if(q.summary==='general'){
+  if(q.schema!=='public'||q.table!=='orders'||op!=='select'||!Array.isArray(q.filters)||q.filters.length||!Array.isArray(q.orders)||q.orders.length)return fail();
+  let text:string;try{text=generalQuerySql(q.general,table=>scope&&!scope.isAdmin?scopedSlaSource(table,scope,param):'public.'+ident(table),param,scope?.isAdmin===true);}catch{return fail();}
+  return {text,values,scalar:true,single:null,requiresRobot:false,slaUnits:scope&&!scope.isAdmin?scope.units:['maua','maua2','rbp']};
+ }
  if(q.summary==='received'){
   if(q.schema!=='public'||q.table!=='orders'||op!=='select'||!Array.isArray(q.filters)||q.filters.length||!Array.isArray(q.orders)||q.orders.length)return fail();
   let text:string;try{text=receivedSummarySql(q.received,table=>scope&&!scope.isAdmin?scopedSlaSource(table,scope,param):'public.'+ident(table),param);}catch{return fail();}
