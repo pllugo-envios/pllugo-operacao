@@ -1146,11 +1146,11 @@
       <div class="section-header">
         <div>
           <div class="section-title">Gestão de Base — inteligência de pedidos</div>
-          <div class="section-sub">Backlog, retenção, aging, tentativas e tracking a partir da base granular — contando apenas pedidos mãe, sem os volumes (-001, -002…)</div>
+          <div class="section-sub">Recebimentos comprovados na nova base, com aging, saídas, entregas e tracking. Releituras não duplicam pedidos.</div>
         </div>
         <div class="base-head-meta">
           <span class="base-freshness" id="bm-freshness">—</span>
-          <span class="filter-info"><strong id="base-record-count">0</strong> pedidos mãe na base</span>
+          <span class="filter-info"><strong id="base-record-count">0</strong> pedidos com recebimento comprovado</span>
           <span class="base-freshness" id="bm-child-note" style="display:none"></span>
           <button type="button" class="base-ghost-btn" id="bm-refresh">Atualizar base</button>
         </div>
@@ -1203,7 +1203,7 @@
             <div class="bm-panel-head">
               <div>
                 <div class="bm-panel-title">Aging da fila atual</div>
-                <div class="bm-panel-sub">Pedidos ainda não entregues, por tempo desde o recebimento</div>
+                <div class="bm-panel-sub">Pedidos fora da rota e sem entrega, por tempo desde o recebimento comprovado</div>
               </div>
             </div>
             <div class="bm-aging-rows" id="bm-aging"></div>
@@ -5847,7 +5847,7 @@ function installMatureInteractions(){
   $('#app-drawer-actions')?.addEventListener('click',e=>{
     if(e.target.closest('#drawer-whatsapp-btn')&&DRAWER_CONTEXT.driver)openWhatsAppForDriver(DRAWER_CONTEXT.driver);
     if(e.target.closest('#drawer-filter-driver-btn')&&DRAWER_CONTEXT.driver){$('#tower-search-input').value=DRAWER_CONTEXT.driver.name;closeDrawer();renderTower();showToast('Motorista isolado na Torre.','Filtro');}
-    if(e.target.closest('#base-copy-list')){navigator.clipboard?.writeText(baseRowsToText(BASE_DRAWER_ROWS));showToast('Lista copiada para a área de transferência.','Gestão de Base');}
+    if(e.target.closest('#base-copy-list'))bmCopy(baseRowsToText(BASE_DRAWER_ROWS),'Lista copiada.');
     if(e.target.closest('#base-export-list'))exportBaseRows(BASE_DRAWER_ROWS, `pllugo_${DRAWER_CONTEXT.baseType||'pedidos'}_${selectedDateBounds().start}_${selectedDateBounds().end}.xlsx`);
   });
   $('#tower-clear-filter')?.addEventListener('click',()=>{$('#tower-search-input').value='';$('#tower-status-filter').value='all';renderTower();showToast('Filtros da Torre removidos.','Torre de Controle');});

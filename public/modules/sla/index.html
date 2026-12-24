@@ -1239,11 +1239,11 @@ html{scroll-padding-top:calc(var(--sla-fixed-height,140px) + 12px)}
       <div class="section-header">
         <div>
           <div class="section-title">Gestão de Base — inteligência de pedidos</div>
-          <div class="section-sub">Backlog, retenção, aging, tentativas e tracking a partir da base granular — contando apenas pedidos mãe, sem os volumes (-001, -002…)</div>
+          <div class="section-sub">Recebimentos comprovados na nova base, com aging, saídas, entregas e tracking. Releituras não duplicam pedidos.</div>
         </div>
         <div class="base-head-meta">
           <span class="base-freshness" id="bm-freshness">—</span>
-          <span class="filter-info"><strong id="base-record-count">0</strong> pedidos mãe na base</span>
+          <span class="filter-info"><strong id="base-record-count">0</strong> pedidos com recebimento comprovado</span>
           <span class="base-freshness" id="bm-child-note" style="display:none"></span>
           <button type="button" class="base-ghost-btn" id="bm-refresh">Atualizar base</button>
         </div>
@@ -1296,7 +1296,7 @@ html{scroll-padding-top:calc(var(--sla-fixed-height,140px) + 12px)}
             <div class="bm-panel-head">
               <div>
                 <div class="bm-panel-title">Aging da fila atual</div>
-                <div class="bm-panel-sub">Pedidos ainda não entregues, por tempo desde o recebimento</div>
+                <div class="bm-panel-sub">Pedidos fora da rota e sem entrega, por tempo desde o recebimento comprovado</div>
               </div>
             </div>
             <div class="bm-aging-rows" id="bm-aging"></div>
@@ -4042,6 +4042,7 @@ towerStatusLabel=s=>s==='closed'?'Encerrado':legacyTowerStatusLabel(s);
 renderTower=function(){
  if(state.mode!=='torre')return;void refreshCurrentTower();legacyRenderTower();const cache=CURRENT_TOWER,date=towerReferenceDate();
  $('#tower-freshness').textContent=cache.error?'Falha na consulta: '+cache.error:cache.pending&&!cache.data?'Consultando a base operacional…':date!==saoPauloToday()?'Posição de '+date.split('-').reverse().join('/')+' · sem projeção ao vivo':TOWER_SNAPSHOTS_CACHE.length<2?'Nova base · aguardando outra atualização para medir ritmo':'Nova base · comparando consultas do mesmo dia';
+ $('#tower-section .section-sub').textContent='Saída e entrega no mesmo dia da rota. Ritmo e projeção exigem duas observações reais da nova base.';$('#tower-v2-cockpit .tower-v2-live').textContent=date!==saoPauloToday()?'Posição verificada':currentTowerRows(cache.data,date).length?'Acompanhamento do dia':'Aguardando relatórios';$('#tower-v2-sla-card .tower-v2-copy span').textContent=date!==saoPauloToday()?'SLA do dia':'SLA atual';
  if(cache.error||!cache.data||!currentTowerRows(cache.data,date).length)$('#tower-list').innerHTML='<div class="neutral-empty">'+(cache.error?escapeHTML(cache.error):cache.pending?'Consultando rotas comprovadas…':'Nenhuma saída em rota comprovada nesta data. Os dados de dias anteriores não substituem o dia selecionado.')+'</div>';
 };
 towerDriverHistory=function(driver){
@@ -4055,6 +4056,12 @@ renderDataQuality=function(filtered){
  const banner=$('#data-quality-banner');banner.hidden=ready&&!error&&!BASE_CACHE.truncated;banner.className='control-status'+(error?' warn':'');$('#data-quality-title').textContent=error?'Não foi possível conferir a base atual':loading?'Consultando os novos relatórios':'Nova base de recebimentos e rotas';$('#data-quality-text').textContent=error||'Somente registros comprovados da nova configuração. O histórico anterior não alimenta estas filas.';$('#data-quality-pill').textContent=error?'REVISAR':loading?'CONSULTANDO':'NOVA BASE';
 };
 renderBaseManagement=function(){legacyBaseManagement();if(state.mode!=='base')return;renderDataQuality([]);const range=selectedDateBounds();$('#window-info').textContent=range.start===range.end?range.end.slice(5):range.start.slice(5)+' – '+range.end.slice(5);$('#day-count').textContent=String(Math.round((Date.parse(range.end)-Date.parse(range.start))/86400000)+1);if(BASE_CACHE.summary&&!BASE_CACHE.error){$('#bm-freshness').textContent='Nova base · consultada agora';$('#bm-freshness').title='Recebimentos comprovados: Anjun desde 22/12; J&T e iMile desde 23/12. Histórico preservado separadamente.';}bmRenderRecents();};
+const legacyCurrentDriverTab=renderDriverTab;
+renderDriverTab=function(tab){legacyCurrentDriverTab(tab);const d=DRAWER_CONTEXT.driver;if(tab==='agora'&&d&&['closed','monitoring'].includes(d.status)){const insight=$('#app-drawer-body .drawer-insight');if(insight)insight.textContent=d.status==='closed'?'Posição do dia selecionado. Sem classificação de risco ou projeção ao vivo para uma operação encerrada.':'Coletando observações reais da nova base. Ritmo e projeção ainda não estão confirmados.';}};
+bmCopy=async function(text,message){
+ if(!text)return;try{await window.pllugoCopyOrders(text);showToast(message||'Dados copiados.','Gestão de Base');$('#bm-copy-fallback')?.remove();}
+ catch{let area=$('#bm-copy-fallback');if(!area){area=document.createElement('textarea');area.id='bm-copy-fallback';area.readOnly=true;area.setAttribute('aria-label','Dados selecionados para copiar');area.style.cssText='display:block;width:100%;min-height:130px;padding:12px;border:1px solid #ddd;border-radius:10px;font:12px monospace;box-sizing:border-box';const host=$('#app-drawer.open #app-drawer-body')||$('#base-section');host.prepend(area);}area.value=text;area.focus();area.select();showToast('A cópia automática não foi concluída. Os dados estão selecionados para copiar.','Gestão de Base');}
+};
 
 "use strict";
 var pllugoAnjunImport = (() => {
@@ -6701,7 +6708,7 @@ function installMatureInteractions(){
   $('#app-drawer-actions')?.addEventListener('click',e=>{
     if(e.target.closest('#drawer-whatsapp-btn')&&DRAWER_CONTEXT.driver)openWhatsAppForDriver(DRAWER_CONTEXT.driver);
     if(e.target.closest('#drawer-filter-driver-btn')&&DRAWER_CONTEXT.driver){$('#tower-search-input').value=DRAWER_CONTEXT.driver.name;closeDrawer();renderTower();showToast('Motorista isolado na Torre.','Filtro');}
-    if(e.target.closest('#base-copy-list')){navigator.clipboard?.writeText(baseRowsToText(BASE_DRAWER_ROWS));showToast('Lista copiada para a área de transferência.','Gestão de Base');}
+    if(e.target.closest('#base-copy-list'))bmCopy(baseRowsToText(BASE_DRAWER_ROWS),'Lista copiada.');
     if(e.target.closest('#base-export-list'))exportBaseRows(BASE_DRAWER_ROWS, `pllugo_${DRAWER_CONTEXT.baseType||'pedidos'}_${selectedDateBounds().start}_${selectedDateBounds().end}.xlsx`);
   });
   $('#tower-clear-filter')?.addEventListener('click',()=>{$('#tower-search-input').value='';$('#tower-status-filter').value='all';renderTower();showToast('Filtros da Torre removidos.','Torre de Controle');});
