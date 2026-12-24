@@ -39,7 +39,7 @@
  }
  const schema=name=>({from:table=>new Query(name,table),rpc:(rpc,args={})=>request({schema:name,rpc,args})});
  window.pllugoSlaClient={...schema('public'),schema,operationSummary:(start,end)=>request({schema:'public',table:'operational_orders',op:'select',filters:[],orders:[],summary:'operation',operation:{start,end}}),auth:{getSession:async()=>{await ready;return {data:{session:{user:identity}}}},getUser:async()=>{await ready;return {data:{user:identity}}},onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),signOut:async()=>({error:null}),signInWithPassword:async()=>({error:{message:'Entre pelo app Pllugo.'}})}};
- window.pllugoSlaClient.receivedSummary=(start,end)=>request({schema:'public',table:'orders',op:'select',filters:[],orders:[],summary:'received',received:{start,end,includeImile:true}});
+ window.pllugoSlaClient.receivedSummary=(start,end)=>request({schema:'public',table:'orders',op:'select',filters:[],orders:[],summary:'received',received:{start,end,includeImile:true,includeJt:true,territory:true}});
  window.pllugoSlaReady=ready;
  window.pllugoExportDriverReport=async report=>{
   const result=await request({driverReport:report});

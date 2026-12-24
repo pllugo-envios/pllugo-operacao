@@ -1782,7 +1782,7 @@ html{scroll-padding-top:calc(var(--sla-fixed-height,140px) + 12px)}
  }
  const schema=name=>({from:table=>new Query(name,table),rpc:(rpc,args={})=>request({schema:name,rpc,args})});
  window.pllugoSlaClient={...schema('public'),schema,operationSummary:(start,end)=>request({schema:'public',table:'operational_orders',op:'select',filters:[],orders:[],summary:'operation',operation:{start,end}}),auth:{getSession:async()=>{await ready;return {data:{session:{user:identity}}}},getUser:async()=>{await ready;return {data:{user:identity}}},onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),signOut:async()=>({error:null}),signInWithPassword:async()=>({error:{message:'Entre pelo app Pllugo.'}})}};
- window.pllugoSlaClient.receivedSummary=(start,end)=>request({schema:'public',table:'orders',op:'select',filters:[],orders:[],summary:'received',received:{start,end,includeImile:true}});
+ window.pllugoSlaClient.receivedSummary=(start,end)=>request({schema:'public',table:'orders',op:'select',filters:[],orders:[],summary:'received',received:{start,end,includeImile:true,includeJt:true,territory:true}});
  window.pllugoSlaReady=ready;
  window.pllugoExportDriverReport=async report=>{
   const result=await request({driverReport:report});
@@ -2151,6 +2151,7 @@ function orderEventKey(source, orderKey, eventType, eventAt, driverKey, detail) 
 }
 
 function detectOrderKnowledgeReport(filename, rows) {
+  if(pllugoAnjunImport.isJtReceiptRows(rows))return 'jt_receiving';
   if (!rows || !rows.length) return null;
   if (pllugoAnjunImport.matchesAnjunReport(rows)) return 'anjun_received_cohort';
   const headers = Object.keys(rows[0]);
@@ -2165,6 +2166,10 @@ function detectOrderKnowledgeReport(filename, rows) {
 }
 
 function buildOrderKnowledge(filename, rows) {
+  if(pllugoAnjunImport.isJtReceiptRows(rows)){
+    const p=pllugoAnjunImport.planJtReceiptRows(filename,rows);
+    return {reportKind:'jt_receiving',filename,rowCount:rows.length,reportDate:p.import_batches.report_date,orders:p.orders,events:p.order_events,operationalOrders:[]};
+  }
   if (pllugoAnjunImport.matchesAnjunReport(rows)) return pllugoAnjunImport.buildAnjunKnowledge(filename, rows);
   const reportKind = detectOrderKnowledgeReport(filename, rows);
   if (!reportKind) return { reportKind: null, filename, rowCount: rows.length, orders: [], events: [], operationalOrders: [] };
@@ -3609,8 +3614,9 @@ function historyForUnit(unit) {
     }
     scoped.anjun_received=day.anjun_received?.by_unit?.[unit]||null;
     scoped.imile_received=day.imile_received?.by_unit?.[unit]||null;
+    scoped.jt_received=day.jt_received?.by_unit?.[unit]||null;
     return scoped;
-  }).filter(day => day.jt || day.imile || day.jt_real || day.anjun || day.anjun_received || day.imile_received);
+  }).filter(day => day.jt || day.imile || day.jt_real || day.anjun || day.anjun_received || day.imile_received || day.jt_received);
   for (const day of history) day.pllugo = mergePllugo(day.jt_real || day.jt, day.imile, day.anjun);
   return history;
 }
@@ -3802,9 +3808,9 @@ var pllugoAnjunImport = (() => {
   };
   var __copyProps = (to, from, except, desc) => {
     if (from && typeof from === "object" || typeof from === "function") {
-      for (let key of __getOwnPropNames(from))
-        if (!__hasOwnProp.call(to, key) && key !== except)
-          __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+      for (let key2 of __getOwnPropNames(from))
+        if (!__hasOwnProp.call(to, key2) && key2 !== except)
+          __defProp(to, key2, { get: () => from[key2], enumerable: !(desc = __getOwnPropDesc(from, key2)) || desc.enumerable });
     }
     return to;
   };
@@ -3820,13 +3826,58 @@ var pllugoAnjunImport = (() => {
     applyAnjunReceipts: () => applyAnjunReceipts,
     buildAnjunKnowledge: () => buildAnjunKnowledge,
     isAnjunRows: () => isAnjunRows,
+    isJtReceiptRows: () => isJtReceiptRows,
     matchesAnjunReport: () => matchesAnjunReport,
     mergeAnjunCurrentOrders: () => mergeAnjunCurrentOrders,
     mergeAnjunHistory: () => mergeAnjunHistory,
     planAnjunRows: () => planAnjunRows,
+    planJtReceiptRows: () => planJtReceiptRows,
     reconcileAnjunPlan: () => reconcileAnjunPlan,
     summarizeAnjunOperations: () => summarizeAnjunOperations
   });
+
+  // lib/jt-receipt-import.js
+  var txt = (v) => String(v ?? "").trim();
+  var key = (v) => txt(v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  var aliases = { order: ["N\xFAmero de pedido JMS", "Remessa", "\u8FD0\u5355\u53F7", "\u8FD0\u5355\u7F16\u53F7"], time: ["Tempo de digitaliza\xE7\xE3o", "\u626B\u63CF\u65F6\u95F4"], station: ["Base de escaneamento", "\u626B\u63CF\u7F51\u70B9"], type: ["Tipo de bipagem", "\u626B\u63CF\u7C7B\u578B"], city: ["Munic\xEDpio de Destino", "\u76EE\u7684\u57CE\u5E02", "\u76EE\u7684\u5730\u57CE\u5E02"], zip: ["CEP destino", "\u76EE\u7684\u5730\u90AE\u7F16"], destination: ["Unidade de destino", "\u76EE\u7684\u7F51\u70B9"] };
+  function columns(rows) {
+    const headers = Object.keys(rows[0] || {});
+    return Object.fromEntries(Object.entries(aliases).map(([k, names]) => [k, headers.find((h) => names.some((n) => h === n || key(h) && key(h) === key(n)))]));
+  }
+  function isJtReceiptRows(rows) {
+    const c = columns(rows);
+    return ["order", "time", "station", "type", "city"].every((k) => !!c[k]);
+  }
+  function scanTime(v) {
+    const s = txt(v), a = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})$/.exec(s), b = /^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2}):(\d{2})$/.exec(s);
+    const m = a || b && [b[0], b[3], b[2], b[1], b[4], b[5], b[6]];
+    if (!m || +m[4] > 23 || +m[5] > 59 || +m[6] > 59) throw Error("Hor\xE1rio de recebimento J&T inv\xE1lido.");
+    const day = m[1] + "-" + m[2] + "-" + m[3];
+    if ((/* @__PURE__ */ new Date(day + "T12:00:00Z")).toISOString().slice(0, 10) !== day) throw Error("Data J&T inv\xE1lida.");
+    return day + "T" + m[4] + ":" + m[5] + ":" + m[6] + "-03:00";
+  }
+  function planJtReceiptRows(filename, rows, fingerprint = "", fileSize = 0, { unit, date, expected } = {}) {
+    if (!isJtReceiptRows(rows) || !rows.length) throw Error("Cabe\xE7alhos de recebimento J&T n\xE3o reconhecidos.");
+    const c = columns(rows), orders = /* @__PURE__ */ new Map(), events = /* @__PURE__ */ new Map(), units = /* @__PURE__ */ new Set(), dates = /* @__PURE__ */ new Set();
+    if (expected !== void 0 && rows.length !== expected) throw Error("Total bruto do recebimento J&T difere da consulta.");
+    for (const r of rows) {
+      const station = txt(r[c.station]), u = /^F MAUA(?: 0?2)?-SP$/i.test(station) ? "maua" : /^F RBP-SP$/i.test(station) ? "rbp" : null;
+      const at = scanTime(r[c.time]), day = at.slice(0, 10), id = txt(r[c.order]);
+      if (!u || unit && u !== unit || date && day !== date || !id || id.length > 180) throw Error("Recebimento J&T fora da unidade/data consultada.");
+      if (!["bipederecebimento", "\u5230\u4EF6\u626B\u63CF"].includes(key(r[c.type])) && txt(r[c.type]) !== "\u5230\u4EF6\u626B\u63CF") throw Error("Tipo de bipagem J&T diferente de recebimento.");
+      units.add(u);
+      dates.add(day);
+      const city = txt(r[c.city]) || null, eventKey = ["jt", u, id, "received", at, station].join("|");
+      events.set(eventKey, { source: "jt", unit: u, order_key: id, tracking_number: id, event_key: eventKey, event_type: "received", event_at: at, location: station, source_report: "jt_received_scans", metadata: { filename, recipient_city: city, recipient_postal_code: c.zip ? txt(r[c.zip]) : null, destination_station: c.destination ? txt(r[c.destination]) : null } });
+      const old = orders.get(id);
+      if (old && old.unit !== u) throw Error("Pedido J&T presente em unidades diferentes no arquivo.");
+      orders.set(id, { source: "jt", unit: u, order_key: id, tracking_number: id, first_received_at: old?.first_received_at < at ? old.first_received_at : at, last_event_at: old?.last_event_at > at ? old.last_event_at : at, current_status: "received", last_import_kind: "jt_received_scans", last_import_file: filename });
+    }
+    if (units.size !== 1 || dates.size !== 1) throw Error("Use um recebimento J&T por unidade e dia.");
+    return { import_batches: { source: "jt", filename, file_fingerprint: fingerprint, row_count: rows.length, recognized_rows: orders.size, order_rows: orders.size, aggregate_rows: 0, report_date: [...dates][0], metadata: { parser_version: 1, report_kind: "jt_received_scans", unit: [...units][0], raw_rows: rows.length, unique_orders: orders.size, file_size: fileSize }, warnings: [] }, orders: [...orders.values()], order_events: [...events.values()], operational_orders: [], shipment_details: [], sla_days: [], sla_drivers: [], sla_drivers_sync: false, warnings: [] };
+  }
+
+  // lib/anjun-import.js
   var ANJUN_POINTS = { "SP-R-D239": "rbp" };
   var anjunText = (v) => String(v ?? "").trim();
   var anjunNameKey = (v) => anjunText(v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").toLowerCase();
@@ -3847,20 +3898,20 @@ var pllugoAnjunImport = (() => {
   var anjunDay = (v) => v ? new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(v)) : null;
   var anjunLatest = (a, b) => !a ? b : !b ? a : new Date(a) > new Date(b) ? a : b;
   function anjunShipmentDetails(row) {
-    const text = (key) => anjunText(row[key]) || null;
-    const number = (key) => {
-      const raw = row[key];
+    const text = (key2) => anjunText(row[key2]) || null;
+    const number = (key2) => {
+      const raw = row[key2];
       if (raw == null || anjunText(raw) === "") return null;
       const value = typeof raw === "number" ? raw : Number(anjunText(raw).replace(/\s/g, "").replace(",", "."));
-      if (!Number.isFinite(value) || value < 0) throw Error("Valor num\xE9rico Anjun inv\xE1lido: " + key);
+      if (!Number.isFinite(value) || value < 0) throw Error("Valor num\xE9rico Anjun inv\xE1lido: " + key2);
       return value;
     };
-    const integer = (key) => {
-      const value = number(key);
-      if (value != null && !Number.isSafeInteger(value)) throw Error("Contagem Anjun inv\xE1lida: " + key);
+    const integer = (key2) => {
+      const value = number(key2);
+      if (value != null && !Number.isSafeInteger(value)) throw Error("Contagem Anjun inv\xE1lida: " + key2);
       return value;
     };
-    const date = (key) => anjunDate(row[key]);
+    const date = (key2) => anjunDate(row[key2]);
     return {
       version: 1,
       scan_number: text("N\xFAmero de ordem de escaneamento"),
@@ -3894,9 +3945,9 @@ var pllugoAnjunImport = (() => {
   function summarizeAnjunOperations(operations) {
     const buckets = /* @__PURE__ */ new Map();
     for (const op of operations) {
-      const key = op.operational_date;
-      if (!buckets.has(key)) buckets.set(key, {});
-      const units = buckets.get(key);
+      const key2 = op.operational_date;
+      if (!buckets.has(key2)) buckets.set(key2, {});
+      const units = buckets.get(key2);
       if (!units[op.unit]) units[op.unit] = [];
       units[op.unit].push(op);
     }
@@ -3908,9 +3959,9 @@ var pllugoAnjunImport = (() => {
         const ok = !!op.delivered_at && anjunDay(op.delivered_at) === op.operational_date, problem = op.operational_status === "problem";
         if (ok) delivered++;
         if (problem) problems++;
-        const name = op.driver_name || "Sem entregador atribu\xEDdo", key = anjunNameKey(name);
-        if (!drivers.has(key)) drivers.set(key, { name, total: 0, delivered: 0, problems: 0, orders: [], occurrences: {}, unassigned: !op.driver_name });
-        const d = drivers.get(key);
+        const name = op.driver_name || "Sem entregador atribu\xEDdo", key2 = anjunNameKey(name);
+        if (!drivers.has(key2)) drivers.set(key2, { name, total: 0, delivered: 0, problems: 0, orders: [], occurrences: {}, unassigned: !op.driver_name });
+        const d = drivers.get(key2);
         d.total++;
         if (ok) d.delivered++;
         if (problem) d.problems++;
@@ -3949,11 +4000,11 @@ var pllugoAnjunImport = (() => {
     const stamp = /Pacotes-(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(\d{3})-/.exec(filename);
     const observed = stamp ? anjunDate(`${stamp[1]}-${stamp[2]}-${stamp[3]} ${stamp[4]}:${stamp[5]}:${stamp[6]}`) : null;
     for (const r of values) {
-      const key = r.tracking, driverKey = r.driver ? anjunNameKey(r.driver) : null;
-      orders.push({ source: "anjun", order_key: key, tracking_number: r.tracking, unit: r.unit, first_received_at: r.received, last_ofd_at: r.ofd, last_driver_key: driverKey, last_driver_name: r.driver, last_delivered_at: r.signed, last_problem_at: r.problemAt, last_problem_reason: r.reason, last_event_at: r.last, current_status: r.status, last_import_kind: "anjun_received_cohort", last_import_file: filename });
-      for (const [type, at] of [["received", r.received], ["ofd", r.ofd], ["delivered", r.signed], ["problem", r.problemAt], ["retained", r.retained], ["return", r.returned]]) if (at) events.push({ source: "anjun", order_key: key, tracking_number: r.tracking, event_key: ["anjun", key, type, at, driverKey || "", r.point, type === "problem" ? r.reason || "" : ""].join("|"), event_type: type, event_at: at, unit: r.unit, driver_key: driverKey, driver_name: r.driver, location: r.point, problem_reason: type === "problem" ? r.reason : null, source_report: "anjun_received_cohort", metadata: { filename, point: r.point, promised_at: r.promised, attempts: r.attempts, status: r.status } });
-      details.push({ source: "anjun", unit: r.unit, order_key: key, details: r.shipment, observed_at: observed || r.last, source_filename: filename });
-      operations.push({ source: "Anjun", operational_date: anjunDay(r.received), order_key: key, tracking_number: r.tracking, order_number: r.tracking, data_granularity: "shipment", unit: r.unit, driver_name: r.driver, driver_key: driverKey, ofd_at: r.ofd, delivered_at: r.signed, last_event_at: r.last, operational_status: r.status, occurrence_type: r.reason, same_day_success: !!r.signed && anjunDay(r.signed) === anjunDay(r.received) });
+      const key2 = r.tracking, driverKey = r.driver ? anjunNameKey(r.driver) : null;
+      orders.push({ source: "anjun", order_key: key2, tracking_number: r.tracking, unit: r.unit, first_received_at: r.received, last_ofd_at: r.ofd, last_driver_key: driverKey, last_driver_name: r.driver, last_delivered_at: r.signed, last_problem_at: r.problemAt, last_problem_reason: r.reason, last_event_at: r.last, current_status: r.status, last_import_kind: "anjun_received_cohort", last_import_file: filename });
+      for (const [type, at] of [["received", r.received], ["ofd", r.ofd], ["delivered", r.signed], ["problem", r.problemAt], ["retained", r.retained], ["return", r.returned]]) if (at) events.push({ source: "anjun", order_key: key2, tracking_number: r.tracking, event_key: ["anjun", key2, type, at, driverKey || "", r.point, type === "problem" ? r.reason || "" : ""].join("|"), event_type: type, event_at: at, unit: r.unit, driver_key: driverKey, driver_name: r.driver, location: r.point, problem_reason: type === "problem" ? r.reason : null, source_report: "anjun_received_cohort", metadata: { filename, point: r.point, promised_at: r.promised, attempts: r.attempts, status: r.status } });
+      details.push({ source: "anjun", unit: r.unit, order_key: key2, details: r.shipment, observed_at: observed || r.last, source_filename: filename });
+      operations.push({ source: "Anjun", operational_date: anjunDay(r.received), order_key: key2, tracking_number: r.tracking, order_number: r.tracking, data_granularity: "shipment", unit: r.unit, driver_name: r.driver, driver_key: driverKey, ofd_at: r.ofd, delivered_at: r.signed, last_event_at: r.last, operational_status: r.status, occurrence_type: r.reason, same_day_success: !!r.signed && anjunDay(r.signed) === anjunDay(r.received) });
     }
     const days = summarizeAnjunOperations(operations);
     return { import_batches: { source: "anjun", filename, file_fingerprint: fingerprint, row_count: rows.length, recognized_rows: values.length, order_rows: orders.length, aggregate_rows: days.length, report_date: days.length === 1 ? days[0].date : null, metadata: { parser_version: 3, report_kind: "anjun_received_cohort", report_date_basis: "Tempo de entrada no ponto", sla_basis: "Somente pedidos com entregador e sa\xEDda em rota; assinatura no mesmo dia da entrada no ponto", duplicate_rows: rows.length - values.length, file_size: fileSize }, warnings: [] }, orders, order_events: events, operational_orders: operations, shipment_details: details, sla_days: days, sla_drivers: anjunDriverRows(days), sla_drivers_sync: true, warnings: [] };
@@ -3978,7 +4029,7 @@ var pllugoAnjunImport = (() => {
     return { plan: { ...plan, operational_orders: operations, sla_days: days, sla_drivers: anjunDriverRows(days), import_batches: { ...plan.import_batches, metadata: { ...plan.import_batches.metadata, historical_reconciliation: audit } } }, reconciliation: audit, missingKeys: [] };
   }
   function matchesAnjunReport(rows) {
-    return Object.keys(rows?.[0] || {}).some((key) => ["N\xFAmero do Waybill", "Ponto Respons\xE1vel", "Tempo de entrada  no ponto"].includes(key));
+    return Object.keys(rows?.[0] || {}).some((key2) => ["N\xFAmero do Waybill", "Ponto Respons\xE1vel", "Tempo de entrada  no ponto"].includes(key2));
   }
   function buildAnjunKnowledge(filename, rows) {
     const plan = planAnjunRows(filename, rows);
@@ -4013,14 +4064,16 @@ var pllugoAnjunImport = (() => {
     const days = new Map(history.map((day) => [day.date, { ...day }]));
     const groups = /* @__PURE__ */ new Map();
     for (const row of payload.rows) {
-      if (!(row.source === "anjun" && row.unit === "rbp" || row.source === "imile" && ["maua", "maua2", "rbp"].includes(row.unit)) || !/^\d{4}-\d{2}-\d{2}$/.test(row.date)) throw Error("Recebidos fora do escopo.");
+      if (!(row.source === "anjun" && row.unit === "rbp" || row.source === "imile" && ["maua", "maua2", "rbp"].includes(row.unit) || row.source === "jt" && ["maua", "rbp"].includes(row.unit)) || !/^\d{4}-\d{2}-\d{2}$/.test(row.date)) throw Error("Recebidos fora do escopo.");
       const [total, routed, delivered, pending] = [row.total, row.routed, row.delivered, row.pending].map(Number);
       if (![total, routed, delivered, pending].every((n) => Number.isSafeInteger(n) && n >= 0) || routed > total || delivered > total || pending !== total - delivered) throw Error("Totais de recebidos Anjun inconsistentes.");
-      const data = { total, entregues: delivered, pendentes: pending, recebidos: total, rota_total: routed, rota_entregues: delivered, rota_pendentes: Math.max(0, routed - delivered), problematicos: 0, desconsiderados: 0, sla: total ? Math.round(1e3 * delivered / total) / 10 : 0, drivers: [], delivery_basis: "same_day_received" };
-      const key = row.date + "|" + row.source;
-      if (!groups.has(key)) groups.set(key, { date: row.date, source: row.source, units: {} });
-      if (groups.get(key).units[row.unit]) throw Error("Recebidos duplicados para unidade/data.");
-      groups.get(key).units[row.unit] = data;
+      const rawTotal = Number(row.raw_total ?? total), triage = Number(row.triage ?? 0), unknown = Number(row.unknown ?? 0);
+      if (![rawTotal, triage, unknown].every((n) => Number.isSafeInteger(n) && n >= 0) || rawTotal !== total + triage + unknown) throw Error("Abrang\xEAncia dos recebidos inconsistente.");
+      const data = { total, entregues: delivered, pendentes: pending, recebidos: total, rota_total: routed, rota_entregues: delivered, rota_pendentes: Math.max(0, routed - delivered), problematicos: 0, desconsiderados: triage, sla: total ? Math.round(1e3 * delivered / total) / 10 : 0, drivers: [], delivery_basis: "same_day_received", receipt_audit: { raw_total: rawTotal, triage, unknown, cities: Array.isArray(row.triage_cities) ? row.triage_cities : [], territory_applied: payload.territoryApplied === true } };
+      const key2 = row.date + "|" + row.source;
+      if (!groups.has(key2)) groups.set(key2, { date: row.date, source: row.source, units: {} });
+      if (groups.get(key2).units[row.unit]) throw Error("Recebidos duplicados para unidade/data.");
+      groups.get(key2).units[row.unit] = data;
     }
     for (const group of groups.values()) {
       const day = days.get(group.date) || { date: group.date }, parts = Object.values(group.units), total = parts.reduce((s, u) => s + u.total, 0), delivered = parts.reduce((s, u) => s + u.entregues, 0), routed = parts.reduce((s, u) => s + u.rota_total, 0);
@@ -4118,6 +4171,7 @@ function jtRouteSummary(src) {
     desconsiderados: 0, desconsiderados_pedidos: [] };
 }
 function jtRouteSourceForDay(day) {
+  if(state.mode==='geral')return day.jt_received||null;
   const units = [...new Set([...Object.keys(day.jt?.by_unit || {}), ...Object.keys(day.jt_real?.by_unit || {})])];
   if (!units.length) return jtRouteSummary(day.jt || day.jt_real);
   const byUnit = {};
@@ -6438,6 +6492,9 @@ function renderHero(agg, drivers) {
   if(state.mode==='geral'&&state.carrier==='imile'&&!filteredHistory().some(day=>day.imile_received)){
     $('#hero-sla').textContent='—';$('#hero-pill').textContent='Aguardando recebidos';$('#hero-total').textContent='—';$('#hero-entregues').textContent='—';$('#hero-pendentes').textContent='—';$('#hero-context').textContent='Importe a Leitura do recebimento e o Escaneamento de saída para este período.';
   }
+  if(state.mode==='geral'&&['jt','jt_real'].includes(state.carrier)&&!filteredHistory().some(day=>day.jt_received)){
+    $('#hero-sla').textContent='—';$('#hero-pill').textContent='Aguardando recebidos';$('#hero-total').textContent='—';$('#hero-entregues').textContent='—';$('#hero-pendentes').textContent='—';$('#hero-context').textContent='Aguardando relatório J&T de bipe de recebimento com município de destino para este período.';
+  }
 }
 
 function renderCharts(agg) {
@@ -6725,11 +6782,33 @@ function applyModeVisibility() {
   vis('#ofensores-section', mode==='operacao'&&state.operationView==='ofensores');
   vis('#ranking-section', mode==='operacao'&&state.operationView==='motoristas');
 }
+function renderReceiptAudit(filtered) {
+  let panel=$('#receipt-audit');
+  if(!panel){panel=document.createElement('section');panel.id='receipt-audit';panel.style.cssText='margin:12px 0 20px;padding:16px 20px;border:1px solid var(--gray-200);border-radius:16px;background:#fff';$('#hero-section').after(panel);}
+  panel.hidden=state.mode!=='geral';if(panel.hidden)return;
+  let raw=0,eligible=0,triage=0,unknown=0;const cities=new Map();
+  const names={maua:'Mauá · Unidade 1',maua2:'Mauá · Unidade 2',rbp:'Ribeirão Pires'},labels={jt:'J&T',imile:'iMile',anjun:'Anjun'};
+  for(const day of filtered)for(const carrier of ['jt','imile','anjun']){
+    if(state.carrier!=='pllugo'&&state.carrier!==carrier&&!(carrier==='jt'&&state.carrier==='jt_real'))continue;
+    const src=day[carrier+'_received'];if(!src)continue;
+    for(const [unit,part]of Object.entries(src.by_unit||{[state.unit||'all']:src})){
+      const audit=part.receipt_audit;if(!audit?.territory_applied)continue;
+      raw+=audit.raw_total;eligible+=part.total;triage+=audit.triage;unknown+=audit.unknown;
+      for(const city of audit.cities){const key=[unit,carrier,city.classification,city.city].join('|');const old=cities.get(key)||{unit,carrier,classification:city.classification,city:city.city,quantity:0};old.quantity+=Number(city.quantity)||0;cities.set(key,old);}
+    }
+  }
+  const missing=['jt','imile','anjun'].filter(c=>(state.carrier==='pllugo'||state.carrier===c||c==='jt'&&state.carrier==='jt_real')&&filtered.some(d=>Number((c==='jt'?(d.jt||d.jt_real):d[c])?.total)>0&&!d[c+'_received']));
+  panel.hidden=!raw&&!cities.size&&!missing.length;if(panel.hidden)return;
+  const metric=(label,value,color)=>'<div style="min-width:120px"><div style="font-size:11px;color:var(--gray-500)">'+label+'</div><strong style="font-size:22px;color:'+color+'">'+fmt(value)+'</strong></div>';
+  panel.innerHTML='<div style="font-weight:700;margin-bottom:12px">Recebimentos e triagem</div><div style="display:flex;gap:22px;flex-wrap:wrap">'+metric('Recebidos no relatório',raw,'var(--gray-700)')+metric('Elegíveis para SLA',eligible,'var(--success)')+metric('Erro de triagem',triage,'var(--danger)')+metric('Destino a conferir',unknown,'var(--warning)')+'</div><p style="font-size:11px;color:var(--gray-500);margin:10px 0 0">Mauá: destinatário em Mauá. Ribeirão: Ribeirão Pires ou Rio Grande da Serra. Erros de triagem e destinos não informados permanecem registrados fora do cálculo do SLA de recebimento.</p>'+(cities.size?'<details style="margin-top:10px;font-size:12px"><summary style="cursor:pointer;color:var(--brand)">Ver destinos separados do SLA</summary><div style="overflow:auto;margin-top:10px"><table style="width:100%;font-size:11px;text-align:left"><thead><tr><th>Unidade</th><th>Cliente</th><th>Município de destino</th><th>Classificação</th><th>Pedidos</th></tr></thead><tbody>'+[...cities.values()].sort((a,b)=>b.quantity-a.quantity).map(c=>'<tr><td>'+escapeHTML(names[c.unit]||c.unit)+'</td><td>'+labels[c.carrier]+'</td><td>'+escapeHTML(c.city)+'</td><td>'+(c.classification==='unknown'?'Conferir destino':'Erro de triagem')+'</td><td>'+fmt(c.quantity)+'</td></tr>').join('')+'</tbody></table></div></details>':'');
+  if(missing.length)panel.insertAdjacentHTML('beforeend','<p style="margin:10px 0 0;font-size:11px;color:var(--warning)">Há dias sem relatório de recebimento disponível: '+missing.map(c=>labels[c]).join(', ')+'. Esses dias não compõem a base recebida do SLA Geral.</p>');
+}
 function refresh() {
   const waiting=state.mode!=='operacao'&&state.carrier==='anjun'&&!filteredHistory().some(day=>state.mode==='geral'?day.anjun_received:day.anjun);
   document.body.classList.toggle('anjun-awaiting',waiting);
   const placeholder=document.getElementById('anjun-awaiting-panel');if(placeholder)placeholder.hidden=!waiting;
   if(waiting){document.getElementById('window-info').textContent='—';document.getElementById('day-count').textContent='0';return;}
+  if(state.mode!=='geral')vis('#receipt-audit',false);
   if(state.mode==='operacao'){applyModeVisibility();renderOperationDashboard();return;}
   setSlaLoading('operation',false);
   if($('#operation-priority-modal')?.open)$('#operation-priority-modal').close();
@@ -6747,6 +6826,7 @@ function refresh() {
   applyModeVisibility();
   const heroAgg = (state.mode === 'motoristas' || state.mode === 'ofensores') ? aggregateDriversForHero(drivers, filtered) : agg;
   renderHero(heroAgg, drivers);
+  renderReceiptAudit(filtered);
   renderCharts(agg);
   renderDesconsiderados(agg);
   renderOfensores(drivers);
@@ -7686,5 +7766,3 @@ const originalQualityDisplay=renderDataQuality;
 renderDataQuality=function(...args){originalQualityDisplay(...args);for(const id of ['data-quality-title','data-quality-text']){const el=document.getElementById(id);if(el)el.innerHTML=slaBrandText(el.textContent)}};
 </script></body>
 </html>
-
-

@@ -1998,6 +1998,7 @@ function orderEventKey(source, orderKey, eventType, eventAt, driverKey, detail) 
 }
 
 function detectOrderKnowledgeReport(filename, rows) {
+  if(pllugoAnjunImport.isJtReceiptRows(rows))return 'jt_receiving';
   if (!rows || !rows.length) return null;
   if (pllugoAnjunImport.matchesAnjunReport(rows)) return 'anjun_received_cohort';
   const headers = Object.keys(rows[0]);
@@ -2012,6 +2013,10 @@ function detectOrderKnowledgeReport(filename, rows) {
 }
 
 function buildOrderKnowledge(filename, rows) {
+  if(pllugoAnjunImport.isJtReceiptRows(rows)){
+    const p=pllugoAnjunImport.planJtReceiptRows(filename,rows);
+    return {reportKind:'jt_receiving',filename,rowCount:rows.length,reportDate:p.import_batches.report_date,orders:p.orders,events:p.order_events,operationalOrders:[]};
+  }
   if (pllugoAnjunImport.matchesAnjunReport(rows)) return pllugoAnjunImport.buildAnjunKnowledge(filename, rows);
   const reportKind = detectOrderKnowledgeReport(filename, rows);
   if (!reportKind) return { reportKind: null, filename, rowCount: rows.length, orders: [], events: [], operationalOrders: [] };
@@ -3454,8 +3459,9 @@ function historyForUnit(unit) {
     }
     scoped.anjun_received=day.anjun_received?.by_unit?.[unit]||null;
     scoped.imile_received=day.imile_received?.by_unit?.[unit]||null;
+    scoped.jt_received=day.jt_received?.by_unit?.[unit]||null;
     return scoped;
-  }).filter(day => day.jt || day.imile || day.jt_real || day.anjun_received || day.imile_received);
+  }).filter(day => day.jt || day.imile || day.jt_real || day.anjun_received || day.imile_received || day.jt_received);
   for (const day of history) day.pllugo = mergePllugo(day.jt_real || day.jt, day.imile);
   return history;
 }
@@ -3564,6 +3570,7 @@ function jtRouteSummary(src) {
     desconsiderados: 0, desconsiderados_pedidos: [] };
 }
 function jtRouteSourceForDay(day) {
+  if(state.mode==='geral')return day.jt_received||null;
   const units = [...new Set([...Object.keys(day.jt?.by_unit || {}), ...Object.keys(day.jt_real?.by_unit || {})])];
   if (!units.length) return jtRouteSummary(day.jt || day.jt_real);
   const byUnit = {};
@@ -5873,6 +5880,9 @@ function renderHero(agg, drivers) {
   if(state.mode==='geral'&&state.carrier==='imile'&&!filteredHistory().some(day=>day.imile_received)){
     $('#hero-sla').textContent='—';$('#hero-pill').textContent='Aguardando recebidos';$('#hero-total').textContent='—';$('#hero-entregues').textContent='—';$('#hero-pendentes').textContent='—';$('#hero-context').textContent='Importe a Leitura do recebimento e o Escaneamento de saída para este período.';
   }
+  if(state.mode==='geral'&&['jt','jt_real'].includes(state.carrier)&&!filteredHistory().some(day=>day.jt_received)){
+    $('#hero-sla').textContent='—';$('#hero-pill').textContent='Aguardando recebidos';$('#hero-total').textContent='—';$('#hero-entregues').textContent='—';$('#hero-pendentes').textContent='—';$('#hero-context').textContent='Aguardando relatório J&T de bipe de recebimento com município de destino para este período.';
+  }
 }
 
 function renderCharts(agg) {
@@ -6160,7 +6170,29 @@ function applyModeVisibility() {
   vis('#ofensores-section', mode==='operacao'&&state.operationView==='ofensores');
   vis('#ranking-section', mode==='operacao'&&state.operationView==='motoristas');
 }
+function renderReceiptAudit(filtered) {
+  let panel=$('#receipt-audit');
+  if(!panel){panel=document.createElement('section');panel.id='receipt-audit';panel.style.cssText='margin:12px 0 20px;padding:16px 20px;border:1px solid var(--gray-200);border-radius:16px;background:#fff';$('#hero-section').after(panel);}
+  panel.hidden=state.mode!=='geral';if(panel.hidden)return;
+  let raw=0,eligible=0,triage=0,unknown=0;const cities=new Map();
+  const names={maua:'Mauá · Unidade 1',maua2:'Mauá · Unidade 2',rbp:'Ribeirão Pires'},labels={jt:'J&T',imile:'iMile',anjun:'Anjun'};
+  for(const day of filtered)for(const carrier of ['jt','imile','anjun']){
+    if(state.carrier!=='pllugo'&&state.carrier!==carrier&&!(carrier==='jt'&&state.carrier==='jt_real'))continue;
+    const src=day[carrier+'_received'];if(!src)continue;
+    for(const [unit,part]of Object.entries(src.by_unit||{[state.unit||'all']:src})){
+      const audit=part.receipt_audit;if(!audit?.territory_applied)continue;
+      raw+=audit.raw_total;eligible+=part.total;triage+=audit.triage;unknown+=audit.unknown;
+      for(const city of audit.cities){const key=[unit,carrier,city.classification,city.city].join('|');const old=cities.get(key)||{unit,carrier,classification:city.classification,city:city.city,quantity:0};old.quantity+=Number(city.quantity)||0;cities.set(key,old);}
+    }
+  }
+  const missing=['jt','imile','anjun'].filter(c=>(state.carrier==='pllugo'||state.carrier===c||c==='jt'&&state.carrier==='jt_real')&&filtered.some(d=>Number((c==='jt'?(d.jt||d.jt_real):d[c])?.total)>0&&!d[c+'_received']));
+  panel.hidden=!raw&&!cities.size&&!missing.length;if(panel.hidden)return;
+  const metric=(label,value,color)=>'<div style="min-width:120px"><div style="font-size:11px;color:var(--gray-500)">'+label+'</div><strong style="font-size:22px;color:'+color+'">'+fmt(value)+'</strong></div>';
+  panel.innerHTML='<div style="font-weight:700;margin-bottom:12px">Recebimentos e triagem</div><div style="display:flex;gap:22px;flex-wrap:wrap">'+metric('Recebidos no relatório',raw,'var(--gray-700)')+metric('Elegíveis para SLA',eligible,'var(--success)')+metric('Erro de triagem',triage,'var(--danger)')+metric('Destino a conferir',unknown,'var(--warning)')+'</div><p style="font-size:11px;color:var(--gray-500);margin:10px 0 0">Mauá: destinatário em Mauá. Ribeirão: Ribeirão Pires ou Rio Grande da Serra. Erros de triagem e destinos não informados permanecem registrados fora do cálculo do SLA de recebimento.</p>'+(cities.size?'<details style="margin-top:10px;font-size:12px"><summary style="cursor:pointer;color:var(--brand)">Ver destinos separados do SLA</summary><div style="overflow:auto;margin-top:10px"><table style="width:100%;font-size:11px;text-align:left"><thead><tr><th>Unidade</th><th>Cliente</th><th>Município de destino</th><th>Classificação</th><th>Pedidos</th></tr></thead><tbody>'+[...cities.values()].sort((a,b)=>b.quantity-a.quantity).map(c=>'<tr><td>'+escapeHTML(names[c.unit]||c.unit)+'</td><td>'+labels[c.carrier]+'</td><td>'+escapeHTML(c.city)+'</td><td>'+(c.classification==='unknown'?'Conferir destino':'Erro de triagem')+'</td><td>'+fmt(c.quantity)+'</td></tr>').join('')+'</tbody></table></div></details>':'');
+  if(missing.length)panel.insertAdjacentHTML('beforeend','<p style="margin:10px 0 0;font-size:11px;color:var(--warning)">Há dias sem relatório de recebimento disponível: '+missing.map(c=>labels[c]).join(', ')+'. Esses dias não compõem a base recebida do SLA Geral.</p>');
+}
 function refresh() {
+  if(state.mode!=='geral')vis('#receipt-audit',false);
   if(state.mode==='operacao'){applyModeVisibility();renderOperationDashboard();return;}
   setSlaLoading('operation',false);
   if($('#operation-priority-modal')?.open)$('#operation-priority-modal').close();
@@ -6178,6 +6210,7 @@ function refresh() {
   applyModeVisibility();
   const heroAgg = (state.mode === 'motoristas' || state.mode === 'ofensores') ? aggregateDriversForHero(drivers, filtered) : agg;
   renderHero(heroAgg, drivers);
+  renderReceiptAudit(filtered);
   renderCharts(agg);
   renderDesconsiderados(agg);
   renderOfensores(drivers);
@@ -7110,5 +7143,3 @@ $('#btn-logout').addEventListener('click', async () => {
 </script>
 </body>
 </html>
-
-
