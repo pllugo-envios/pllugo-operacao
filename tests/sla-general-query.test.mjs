@@ -37,3 +37,30 @@ test('detalhamento rejeita permissões, operações e limites manipulados; campo
  for(const mutation of [{op:'delete'},{schema:'app'},{table:'shipment_details'},{filters:[{column:'unit',op:'eq',value:'maua'}]}])assert.throws(()=>compileSlaQuery({...request('triage'),...mutation},{isAdmin:true,units:['maua']}));
  const c=compileSlaQuery(request('triage'),{isAdmin:false,units:['rbp']});assert.doesNotMatch(c.text,/public\.shipment_details|public\.imile_shipment_details/);assert.ok(c.values.includes('["rbp"]'));
 });
+
+const trackingRequest=extra=>({schema:'public',table:'orders',op:'select',filters:[],orders:[],summary:'tracking',tracking:{source:'jt',unit:'maua',orderKey:'SHARED',...extra}});
+test('tracking isola pedido, cliente e unidade, mantém cronologia sem duplicar importações e não expõe metadados privados',async()=>{
+ const db=new PGlite();try{
+ await db.exec(`CREATE TABLE order_events(source text,unit text,order_key text,event_at timestamptz,event_type text,driver_name text,location text,problem_reason text,metadata jsonb);
+ CREATE TABLE imile_scan_events(unit text,order_key text,event_at timestamptz,event_type text,driver_name text,metadata jsonb);
+ INSERT INTO order_events VALUES
+ ('jt','maua','SHARED','2026-12-23T09:00-03','ofd','Test driver','Mauá',NULL,'{"phone":"private"}'),
+ ('jt','maua','SHARED','2026-12-23T08:00-03','received',NULL,'Mauá',NULL,'{}'),
+ ('jt','maua','SHARED','2026-12-23T08:00-03','received',NULL,'Mauá',NULL,'{"filename":"second import"}'),
+ ('jt','rbp','SHARED','2026-12-23T07:00-03','delivered',NULL,'Wrong unit',NULL,'{}'),
+ ('anjun','maua','SHARED','2026-12-23T07:00-03','delivered',NULL,'Wrong carrier',NULL,'{}'),
+ ('jt','maua','OTHER','2026-12-23T07:00-03','delivered',NULL,'Wrong parcel',NULL,'{}');
+ INSERT INTO imile_scan_events VALUES ('maua2','SHARED','2026-12-23T08:00-03','received',NULL,'{"recipient_name":"private"}');`);
+ const run=async(extra={},scope={isAdmin:true,units:['maua','maua2','rbp']})=>{const c=compileSlaQuery(trackingRequest(extra),scope);return slaResult((await db.query(c.text,c.values)).rows,c).data;};
+ const jt=await run();assert.equal(jt.total,2);assert.deepEqual(jt.events.map(e=>e.event_type),['received','ofd']);assert.doesNotMatch(JSON.stringify(jt),/metadata|private|Wrong/);
+ assert.equal((await run({}, {isAdmin:false,units:['rbp']})).total,0);
+ assert.equal((await run({source:'imile',unit:'maua2'})).events[0].event_type,'received');
+ assert.equal((await run({source:'imile',unit:'maua2'},{isAdmin:false,units:['maua']})).total,0);
+ assert.equal((await run({orderKey:"' OR true --"})).total,0);assert.equal((await run({orderKey:'MISSING'})).total,0);
+ }finally{await db.close();}
+});
+test('tracking rejeita parâmetros manipulados e limita históricos grandes explicitamente',()=>{
+ for(const extra of [{source:'unknown'},{unit:'all'},{orderKey:''},{orderKey:'x'.repeat(181)},{orderKey:'bad\0id'},{raw:true}])assert.throws(()=>compileSlaQuery(trackingRequest(extra)));
+ for(const mutation of [{op:'delete'},{schema:'app'},{table:'shipment_details'},{filters:[{column:'unit',op:'eq',value:'rbp'}]}])assert.throws(()=>compileSlaQuery({...trackingRequest({}),...mutation}));
+ assert.match(compileSlaQuery(trackingRequest({})).text,/LIMIT 500/);
+});

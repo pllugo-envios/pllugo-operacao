@@ -1,5 +1,15 @@
 import {territorySql} from './sla-territory.ts';
 
+// Tracking is always one exact parcel in one carrier and authorized unit.
+// Return only operational event fields; private report metadata stays out.
+export function generalTrackingSql(input:any,source:(table:string)=>string,param:(value:any)=>string){
+ if(!input||Object.keys(input).some(k=>!['source','unit','orderKey'].includes(k))||!['jt','anjun','imile'].includes(input.source)||!['maua','maua2','rbp'].includes(input.unit)||typeof input.orderKey!=='string'||!input.orderKey.trim()||input.orderKey.length>180||input.orderKey.includes('\0'))throw Error('Pedido inválido.');
+ const carrier=param(input.source)+'::text',unit=param(input.unit)+'::text',key=param(input.orderKey)+'::text';
+ const table=source(input.source==='imile'?'imile_scan_events':'order_events');
+ return `WITH events AS (SELECT DISTINCT e.event_at,e.event_type,to_jsonb(e)->>'driver_name' driver_name,to_jsonb(e)->>'location' location,to_jsonb(e)->>'problem_reason' problem_reason FROM ${table} e WHERE e.unit=${unit} AND e.order_key=${key} ${input.source==='imile'?'':'AND e.source='+carrier} AND e.event_at IS NOT NULL), page AS (SELECT * FROM events ORDER BY event_at,event_type,driver_name,location,problem_reason LIMIT 500)
+ SELECT jsonb_build_object('source',${carrier},'unit',${unit},'order_key',${key},'total',(SELECT count(*) FROM events),'events',COALESCE((SELECT jsonb_agg(to_jsonb(p) ORDER BY event_at,event_type,driver_name,location,problem_reason) FROM page p),'[]'::jsonb)) value`;
+}
+
 export function generalQuerySql(input:any,source:(table:string)=>string,param:(value:any)=>string,privateDetails=false){
  const date=(v:any)=>{if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v)||new Date(v+'T12:00Z').toISOString().slice(0,10)!==v)throw Error('Data inválida.');return v;};
  if(!input||Object.keys(input).some(k=>!['start','end','kind','unit','carrier','search','offset','limit'].includes(k)))throw Error('Filtro inválido.');
