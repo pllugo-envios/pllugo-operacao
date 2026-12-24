@@ -1081,9 +1081,9 @@ html{scroll-padding-top:calc(var(--sla-fixed-height,140px) + 12px)}
           <div class="hero-mini-sub" id="hero-total-sub">—</div>
         </div>
         <div class="hero-mini drivers">
-          <div class="hero-mini-label">Motoristas ativos</div>
-          <div class="hero-mini-value" id="hero-drivers">—</div>
-          <div class="hero-mini-sub" id="hero-drivers-sub">—</div>
+          <div class="hero-mini-label">Em Rota</div>
+          <div class="hero-mini-value" id="hero-in-route">—</div>
+          <div class="hero-mini-sub" id="hero-in-route-sub">Saíram e ainda não foram entregues</div>
         </div>
       </div>
     </div>
@@ -4193,6 +4193,17 @@ function operationalSourceForDay(day, carrier) {
   return sourceForDay(day, carrier);
 }
 
+function receivedStageTotals(filtered, carrier) {
+  const result={inRoute:0,pending:0};
+  for(const day of filtered){
+    const source=sourceForDay(day,carrier);if(!source)continue;
+    const total=Number(source.total)||0,routed=Number(source.rota_total)||0,delivered=Number(source.entregues)||0;
+    result.inRoute+=Math.max(0,routed-delivered);
+    result.pending+=Math.max(0,total-routed);
+  }
+  return result;
+}
+
 function operationalMetrics(filtered, drivers) {
   // Internal movement accounts are hidden from people metrics, while the
   // unit's parcel totals still reconcile with the imported reports.
@@ -6486,14 +6497,21 @@ function renderHero(agg, drivers) {
   $('#hero-pendentes-sub').textContent = `${pctPend.toFixed(1)}% do total`;
   $('#hero-total').textContent = fmt(agg.total);
   $('#hero-total-sub').textContent = agg.labels.length ? `média ${fmt(agg.total / agg.labels.length)}/dia` : '—';
-  $('#hero-drivers').textContent = fmt(drivers.length);
-  const ofensores = drivers.filter(d => d.sla < TARGET_SLA && d.total >= 5).length;
-  $('#hero-drivers-sub').textContent = ofensores ? `${ofensores} abaixo da meta` : 'todos na meta';
+  const stages=receivedStageTotals(filteredHistory(),state.carrier);
+  $('#hero-in-route').textContent=fmt(stages.inRoute);
+  $('#hero-in-route-sub').textContent='Saíram e ainda não foram entregues';
+  if(state.mode==='geral'){
+    $('#hero-pendentes').textContent=fmt(stages.pending);
+    $('#hero-pendentes-sub').textContent='Aguardam saída em rota';
+    $('#hero-context').innerHTML=`<strong>${fmt(agg.total)}</strong> recebidos elegíveis · <strong>${fmt(agg.entregues)}</strong> entregues · <strong>${fmt(stages.inRoute)}</strong> em rota · <strong>${fmt(stages.pending)}</strong> pendentes sem saída.<br><span style="color:var(--gray-500)">Cada dia mantém o corte à meia-noite. Em rota e pendentes não se sobrepõem.</span>`;
+  }
   if(state.mode==='geral'&&state.carrier==='imile'&&!filteredHistory().some(day=>day.imile_received)){
     $('#hero-sla').textContent='—';$('#hero-pill').textContent='Aguardando recebidos';$('#hero-total').textContent='—';$('#hero-entregues').textContent='—';$('#hero-pendentes').textContent='—';$('#hero-context').textContent='Importe a Leitura do recebimento e o Escaneamento de saída para este período.';
+    $('#hero-in-route').textContent='—';
   }
   if(state.mode==='geral'&&['jt','jt_real'].includes(state.carrier)&&!filteredHistory().some(day=>day.jt_received)){
     $('#hero-sla').textContent='—';$('#hero-pill').textContent='Aguardando recebidos';$('#hero-total').textContent='—';$('#hero-entregues').textContent='—';$('#hero-pendentes').textContent='—';$('#hero-context').textContent='Aguardando relatório J&T de bipe de recebimento com município de destino para este período.';
+    $('#hero-in-route').textContent='—';
   }
 }
 
