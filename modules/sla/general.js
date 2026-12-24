@@ -87,7 +87,7 @@ async function copyGeneralOrders(rows){
 }
 function renderGeneralReceiptStatus(filtered){
  const carriers=state.carrier==='pllugo'?['jt','imile','anjun']:[generalCarrier(state.carrier)],hasData=filtered.some(day=>carriers.some(c=>day[c+'_received']));
- $('#data-quality-banner').hidden=false;$('#data-quality-banner').dataset.clean=String(hasData);$('#data-quality-banner').className='control-status'+(hasData?'':' warn');$('#data-quality-title').textContent=hasData?'':'Sem recebimentos comprovados para o período';$('#data-quality-text').textContent=hasData?'':'Importe os relatórios de recebimento das unidades selecionadas.';$('#data-quality-pill').textContent=hasData?'CONSULTADO':'SEM DADOS';
+ $('#data-quality-banner').hidden=hasData;$('#data-quality-banner').dataset.clean=String(hasData);$('#data-quality-banner').className='control-status'+(hasData?'':' warn');$('#data-quality-title').textContent=hasData?'':'Sem recebimentos comprovados para o período';$('#data-quality-text').textContent=hasData?'':'Importe os relatórios de recebimento das unidades selecionadas.';$('#data-quality-pill').textContent=hasData?'':'SEM DADOS';
 }
 async function generalBulkAction(action){
  const token=GENERAL_DETAILS.token,filters=generalDialogFilters(),expected=GENERAL_DETAILS.total;let rows=[];for(const id of ['general-copy-all','general-export'])$('#'+id).disabled=true;
