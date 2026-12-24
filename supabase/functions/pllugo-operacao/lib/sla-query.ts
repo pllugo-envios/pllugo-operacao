@@ -8,6 +8,7 @@ import {generalQuerySql,generalTrackingSql} from './sla-general-query.ts';
 const reads:Record<string,string[]>={public:['sla_days','sla_drivers','tower_snapshots','tower_status','orders','order_events','operational_orders','v_order_current_intelligence','driver_interventions','driver_profiles','robot_flow_status','robot_login_requests','robot_local_requests','robot_manual_import_status'],app:['bases','drivers','announcements','unmatched_aliases','tickets','ticket_events','alerts']};
 const writes:Record<string,string[]>={sla_days:['upsert'],sla_drivers:['upsert','delete'],tower_snapshots:['upsert'],tower_status:['upsert'],orders:['upsert'],order_events:['upsert'],operational_orders:['upsert'],import_batches:['insert','update'],driver_interventions:['insert']};
 const rpcs:Record<string,{args:Record<string,string>,scalar?:boolean}>={
+ 'app.staff_create_driver_ticket':{args:{p_request_id:'uuid',p_driver_id:'uuid',p_tipo:'text',p_motivo:'text',p_pedido_ref:'text'},scalar:true},
  'public.is_robot_admin':{args:{},scalar:true},'public.robot_request_jms_login':{args:{target_flow_id:'text'},scalar:true},
  'public.robot_request_local_update':{args:{target_flow_id:'text'},scalar:true},
  'public.robot_confirm_manual_import':{args:{p_targets:'jsonb',p_filenames:'jsonb'},scalar:true},

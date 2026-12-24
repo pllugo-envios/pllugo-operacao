@@ -1663,6 +1663,18 @@ html{scroll-padding-top:calc(var(--sla-fixed-height,140px) + 12px)}
 
     <!-- Pendências -->
     <div id="pd-panel-pendencias" class="pd-panel" style="display:none;">
+      <form id="pd-ticket-create" class="pd-ticket-create">
+        <label>Motorista <select id="pd-ticket-driver" required><option value="">Selecione</option></select></label>
+        <label>Tipo <select id="pd-ticket-type">
+          <option value="ocorrencia">Ocorrência</option><option value="acareacao">Acareação</option>
+          <option value="pod">Comprovante de entrega</option><option value="extravio">Extravio</option>
+          <option value="divergencia">Divergência</option><option value="cobranca">Cobrança</option>
+          <option value="devolucao">Devolução</option>
+        </select></label>
+        <label>Pedido <input id="pd-ticket-order" maxlength="120"></label>
+        <label>Motivo <textarea id="pd-ticket-reason" maxlength="1000" rows="2" required></textarea></label>
+        <button class="btn-update" type="submit">Abrir pendência</button>
+      </form>
       <div class="table-wrap">
         <table>
           <thead><tr><th>Motorista</th><th>Tipo</th><th>Motivo</th><th>Prazo</th><th>Status</th><th></th></tr></thead>
@@ -1715,6 +1727,10 @@ html{scroll-padding-top:calc(var(--sla-fixed-height,140px) + 12px)}
   #pd-root .pd-badge-ok { background:var(--success-50); color:var(--success); }
   #pd-root .pd-badge-muted { background:var(--gray-50); color:var(--gray-500); }
   #pd-root .pd-link { color:var(--pllugo-red); background:none; border:none; font-family:inherit; font-size:12px; font-weight:600; cursor:pointer; padding:0; }
+  .pd-ticket-create { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); gap:12px; align-items:end; margin-bottom:16px; }
+  .pd-ticket-create label { display:grid; gap:4px; min-width:0; font-weight:600; }
+  .pd-ticket-create select,.pd-ticket-create input,.pd-ticket-create textarea { width:100%; min-width:0; padding:8px; border:1px solid var(--gray-300); border-radius:6px; font:inherit; }
+  .pd-ticket-create textarea { resize:vertical; }
 </style>
 
 <div class="footer">
@@ -7645,6 +7661,8 @@ $('#btn-logout').addEventListener('click', async () => {
         document.body.appendChild(dl);
       }
       dl.innerHTML = '';
+      var ticketDriver = pdEl('pd-ticket-driver');
+      ticketDriver.options.length = 1;
       res.data.forEach(function (d) {
         var doc = d.cpf || d.cnpj || '';
         var label = d.full_name + (doc ? ' — ' + doc.slice(-4) : '');
@@ -7652,6 +7670,7 @@ $('#btn-logout').addEventListener('click', async () => {
         var opt = document.createElement('option');
         opt.value = label;
         dl.appendChild(opt);
+        ticketDriver.add(new Option(label, d.id));
       });
     });
   }
@@ -7739,6 +7758,42 @@ $('#btn-logout').addEventListener('click', async () => {
 
   /* ---------------------------------------------------------- Pendências -- */
   var pdCurrentTicketId = null;
+  var pendingTicket = null;
+
+  async function pdCreateTicket(event) {
+    event.preventDefault();
+    var form = event.currentTarget;
+    var button = form.querySelector('button[type="submit"]');
+    if (button.disabled) return;
+    var args = {
+      p_driver_id: pdEl('pd-ticket-driver').value,
+      p_tipo: pdEl('pd-ticket-type').value,
+      p_motivo: pdEl('pd-ticket-reason').value.trim(),
+      p_pedido_ref: pdEl('pd-ticket-order').value.trim() || null,
+    };
+    if (!args.p_driver_id || !args.p_motivo) {
+      pdShowMsg('Selecione um motorista e informe o motivo.', 'error');
+      return;
+    }
+    var key = JSON.stringify(args);
+    if (!pendingTicket || pendingTicket.key !== key) {
+      pendingTicket = { key: key, id: crypto.randomUUID() };
+    }
+    button.disabled = true;
+    try {
+      var result = await appDb().rpc('staff_create_driver_ticket', { ...args, p_request_id: pendingTicket.id });
+      if (result.error) throw result.error;
+      pendingTicket = null;
+      form.reset();
+      pdShowMsg('Pendência aberta e disponível no app do motorista.');
+      pdLoadPendencias();
+      pdLoadKPIs();
+    } catch (error) {
+      pdShowMsg('Não foi possível abrir a pendência. ' + (error.message || 'Tente novamente.'), 'error');
+    } finally {
+      button.disabled = false;
+    }
+  }
 
   function pdTicketStatusBadge(status) {
     var map = {
@@ -7847,6 +7902,7 @@ $('#btn-logout').addEventListener('click', async () => {
 
     pdEl('pd-refresh').addEventListener('click', pdRefreshAll);
     pdEl('pd-ann-publicar').addEventListener('click', pdPublishAnnouncement);
+    pdEl('pd-ticket-create').addEventListener('submit', pdCreateTicket);
     pdEl('pd-ticket-modal-close').addEventListener('click', function () { pdEl('pd-ticket-modal').style.display = 'none'; });
 
     document.querySelectorAll('.pd-tab').forEach(function (btn) {
