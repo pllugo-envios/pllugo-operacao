@@ -4,7 +4,8 @@ import {Settings2} from 'lucide-react';
 import {asset,api,mobileControlApi} from '../lib/client-api';
 import {forwardMobileControl} from '../lib/mobile-control';
 import {loadCurrentMobileViewer} from '../lib/mobile-viewer-loader';
-import {isSlaView} from '../lib/app-modules';
+import {isSlaView,isSlaDashboard} from '../lib/app-modules';
+import SlaViewTabs from './sla-view-tabs';
 import SlaReportViewer from './sla-report-viewer';
 import type {ReportImage} from '../lib/sla-driver-report-image';
 import {copySlaOrderIds} from '../lib/sla-copy-orders';
@@ -81,8 +82,11 @@ export default function SlaModule({view,onExpired,onNavigate}:{view:string,onExp
  useEffect(()=>{if(ready)frame.current?.contentWindow?.postMessage({type:'pllugo-sla-navigate',channel:channel.current,view},'*')},[view,ready]);
  const headerSlot=document.getElementById('sla-header-tools');
  return <section className="slamodule">
+ <SlaViewTabs view={view} onNavigate={onNavigate}/>
  {headerSlot&&createPortal(<div className="slaheadertools"><span className="slaupdated"><i aria-hidden="true"/>{headerStatus.text}</span>{headerStatus.motor&&<button type="button" className="slamotor" aria-label="Motor de dados" title={headerStatus.title} onClick={()=>frame.current?.contentWindow?.postMessage({type:'pllugo-sla-motor',channel:channel.current},'*')}><Settings2 size={16}/>{headerStatus.attention&&<i className={headerStatus.warning?'warning':''}/>}</button>}</div>,headerSlot)}
+ <div id="sla-dashboard-panel" className="slaframepanel" role={isSlaDashboard(view)?'tabpanel':undefined} aria-labelledby={isSlaDashboard(view)?'sla-tab-'+view.slice(4):undefined}>
  {error?<div role="alert" className="error">{error}<button onClick={()=>setRevision(n=>n+1)}>Tentar novamente</button></div>:<>{!ready&&<p role="status">Carregando Operação…</p>}{identity&&html&&<iframe ref={frame} key={revision} title="Operação SLA" srcDoc={html} sandbox="allow-scripts allow-forms allow-downloads allow-popups allow-popups-to-escape-sandbox" allow="clipboard-write" referrerPolicy="strict-origin"/>}</>}
+ </div>
  {reportImages&&<SlaReportViewer images={reportImages} onClose={()=>setReportImages(null)}/>}
  </section>
 }

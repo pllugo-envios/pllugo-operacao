@@ -9,6 +9,16 @@
 .sla-app .slamodule{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;height:100%}
 .sla-app .slamodule iframe{flex:1;width:100%;height:100%;min-height:0!important;border:0;border-radius:0;background:#fafafb}
 .sla-app .slamodule>p{padding:16px 24px}
+.sla-app .slaframepanel{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;overflow:hidden}
+.sla-app .slaframepanel>p,.sla-app .slaframepanel>.error{margin:0;padding:16px 24px}
+.sla-app .slaviewbar{flex:0 0 auto;display:flex;align-items:center;padding:6px 20px;background:#fff;border-bottom:1px solid #eceef2}
+.sla-app .slaviewtabs{display:inline-flex;gap:3px;padding:3px;border:1px solid #eceef2;border-radius:10px;background:#f4f5f8}
+.sla-app .slaviewtabs button{appearance:none;border:0;border-radius:7px;background:transparent;color:#69717f;padding:7px 17px;min-height:34px;font-family:inherit;font-size:12px;font-weight:600;line-height:1.2;white-space:nowrap;cursor:pointer;transition:background .16s,color .16s,box-shadow .16s}
+.sla-app .slaviewtabs button[aria-selected=true]{background:#fff;color:#e63f4b;box-shadow:0 1px 4px #20243212}
+.sla-app .slaviewtabs button:hover{color:#d92e41;background:#ffffff90}
+.sla-app .slaviewtabs button:focus-visible{outline:2px solid #d92e41;outline-offset:2px}
+@media(max-width:600px){.sla-app .slaviewbar{padding:5px 12px}.sla-app .slaviewtabs{width:100%}.sla-app .slaviewtabs button{flex:1;min-height:40px;padding:8px 12px;font-size:12px}}
+@media(prefers-reduced-motion:reduce){.sla-app .slaviewtabs button{transition:none}}
 .sla-app .appcontext{gap:12px;width:100%;align-items:center;padding-bottom:4px}
 .sla-app .appcontext>span{margin-left:auto}
 #sla-header-tools{flex:0 0 auto;min-width:0}
