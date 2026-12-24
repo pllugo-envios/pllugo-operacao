@@ -5857,7 +5857,7 @@ async function detectTowerEscalations(){
   } catch (e) { console.error('Falha ao salvar status da Torre de Controle:', e); }
   if (escalated) playAlertTone();
 }
-function renderAllV2(agg,drivers,filtered){renderDataQuality(filtered);renderExecutiveKpis(agg,drivers);renderUnitAndClientPerformance();renderCauses(agg,drivers);renderPriorities(agg,drivers);renderTower();renderBaseManagement();if(state.mode==='base')ensureBaseKnowledge();}
+function renderAllV2(agg,drivers,filtered){if(state.mode==='geral')renderGeneralReceiptStatus(filtered);else renderDataQuality(filtered);renderExecutiveKpis(agg,drivers);renderUnitAndClientPerformance();renderCauses(agg,drivers);if(state.mode!=='geral')renderPriorities(agg,drivers);renderTower();renderBaseManagement();if(state.mode==='base')ensureBaseKnowledge();}
 
 function renderHero(agg, drivers) {
   const cat = slaCategory(agg.sla);

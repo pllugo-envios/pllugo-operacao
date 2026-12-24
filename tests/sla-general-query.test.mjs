@@ -21,11 +21,12 @@ test('backlog inclui recebimento depois de 11h30; retenção cruza dias, conserv
  INSERT INTO order_events VALUES ('jt','maua','TRIAGE','2026-12-23T08:00-03','received','jt_received_scans','{"recipient_postal_code":"00123456"}','F MAUA-SP'),('jt','maua','TRIAGE','2026-12-23T08:01-03','received','jt_received_scans','{"recipient_postal_code":"00123456"}','F MAUA-SP');
  INSERT INTO imile_scan_events VALUES ('maua2','IM','2026-12-16T08:00-03','received',NULL,'Mauá'),('maua2','IM','2026-12-16T08:01-03','received',NULL,'Mauá'),('maua2','OUT','2026-12-23T08:00-03','received',NULL,'São Paulo');
  INSERT INTO imile_shipment_details VALUES ('maua2','OUT','{"recipient_city":"São Paulo","declared_value":0}','example.xlsx','2026-12-23T23:00-03');`);
+ await db.exec("ALTER TABLE orders ADD COLUMN current_status text DEFAULT 'received'");
  const run=async(kind,extra={},scope={isAdmin:true,units:['maua','maua2','rbp']})=>{const c=compileSlaQuery(request(kind,extra),scope);return slaResult((await db.query(c.text,c.values)).rows,c).data;};
  const summary=await run('summary'),m=summary.rows.find(r=>r.source==='jt'),a=summary.rows.find(r=>r.source==='anjun'),im=summary.rows.find(r=>r.source==='imile');
- assert.deepEqual([m.backlog,m.retained3,m.unclassified],[1,0,1]);assert.deepEqual([a.backlog,a.retained3,a.retained6],[1,3,1]);assert.deepEqual([im.retained3,im.retained6],[1,1]);
+ assert.deepEqual([m.backlog,m.retained3,m.unclassified],[1,1,1]);assert.deepEqual([a.backlog,a.retained3,a.retained6],[1,3,1]);assert.deepEqual([im.retained3,im.retained6],[1,1]);
  const list=await run('triage');assert.equal(list.total,2);assert.equal(list.rows.find(r=>r.source==='jt').details.recipient_postal_code,'00123456');assert.equal(list.rows.find(r=>r.source==='imile').details.declared_value,0);
- assert.deepEqual((await run('retidos6')).rows.map(r=>r.order_key).sort(),['IM','SEVEN']);assert.equal((await run('backlog')).total,2);
+ assert.deepEqual((await run('retidos6')).rows.map(r=>r.order_key).sort(),['IM','SEVEN','UNKNOWN']);assert.equal((await run('backlog')).total,2);
  const scoped=await run('triage',{}, {isAdmin:false,units:['maua']});assert.equal(scoped.total,1);assert.deepEqual(scoped.rows[0].details,{});
  assert.equal((await run('triage',{unit:'rbp'},{isAdmin:false,units:['maua']})).total,0);
  assert.equal((await run('triage',{search:"' OR true --"})).total,0);

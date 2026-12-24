@@ -42,6 +42,7 @@
  window.pllugoSlaClient.receivedSummary=(start,end)=>request({schema:'public',table:'orders',op:'select',filters:[],orders:[],summary:'received',received:{start,end,includeImile:true,includeJt:true,territory:true}});
  window.pllugoSlaClient.generalQuery=general=>request({schema:'public',table:'orders',op:'select',filters:[],orders:[],summary:'general',general});
  window.pllugoSlaReady=ready;
+ window.pllugoCopyOrders=async text=>{const result=await request({copyOrders:text});if(result.error)throw Error(result.error.message||'Copie a lista selecionada.');return result.data;};
  window.pllugoExportDriverReport=async report=>{
   const result=await request({driverReport:report});
   if(result.error)throw Error(result.error.message||'Não foi possível gerar as imagens.');

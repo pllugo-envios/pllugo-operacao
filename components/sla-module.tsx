@@ -7,6 +7,7 @@ import {loadCurrentMobileViewer} from '../lib/mobile-viewer-loader';
 import {isSlaView} from '../lib/app-modules';
 import SlaReportViewer from './sla-report-viewer';
 import type {ReportImage} from '../lib/sla-driver-report-image';
+import {copySlaOrderIds} from '../lib/sla-copy-orders';
 export default function SlaModule({view,onExpired,onNavigate}:{view:string,onExpired:()=>void,onNavigate:(view:string)=>void}){
  const bootDeadline=useRef<ReturnType<typeof setTimeout>|null>(null),frame=useRef<HTMLIFrameElement>(null),current=useRef(view),expired=useRef(onExpired),navigate=useRef(onNavigate),channel=useRef(crypto.randomUUID());
  const [reportImages,setReportImages]=useState<ReportImage[]|null>(null);
@@ -31,6 +32,10 @@ export default function SlaModule({view,onExpired,onNavigate}:{view:string,onExp
    if(m.type==='pllugo-sla-ready'){target.postMessage({type:'pllugo-sla-init',channel:channel.current,user:identity.user,scope:identity.scope,view:current.current},'*');setReady(true);return}
    if(m.type!=='pllugo-sla-request'||!Number.isSafeInteger(m.id)||active>=8)return;active++;
    try{
+    if(m.payload?.copyOrders!==undefined){
+     const data=await copySlaOrderIds(m.payload.copyOrders,navigator.clipboard);
+     if(!abort.signal.aborted)target.postMessage({type:'pllugo-sla-result',channel:channel.current,id:m.id,result:{data,error:null}},'*');return;
+    }
     if(m.payload?.driverReport){
       if(exporting){target.postMessage({type:'pllugo-sla-result',channel:channel.current,id:m.id,result:{data:null,error:{message:'Um relatório já está sendo gerado.'}}},'*');return}
       exporting=true;
