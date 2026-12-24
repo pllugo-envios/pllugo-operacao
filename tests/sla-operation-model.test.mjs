@@ -68,3 +68,18 @@ test('tela tem duas abas e abre motoristas; metas vêm antes da performance por 
  assert.match(html,/if \(m === 'operacao'\) \{ state\.operationView = 'motoristas';/);
  const nav=await readFile('lib/app-modules.ts','utf8');assert.match(nav,/'SLA:geral','SLA Geral'/);assert.match(nav,/'SLA:operacao','SLA Operação'/);
 });
+
+test('trocar do Geral para Operação oculta recebimentos e renderiza a operação sem interromper a navegação',async()=>{
+ const html=await readFile('modules/sla/source.html','utf8');
+ const script=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(m=>m[1]).find(s=>s.includes('function refresh()'));
+ assert.ok(script);
+ const parsed=ts.createSourceFile('dashboard.js',script,ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);
+ const functions=parsed.statements.filter(n=>ts.isFunctionDeclaration(n)&&['refresh','applyModeVisibility'].includes(n.name?.text));
+ assert.equal(functions.length,2);
+ const elements=new Map(['#receipt-audit','#hero-section','#operation-section','#ranking-section'].map(id=>[id,{hidden:false,style:{display:''}}]));
+ const rendered=[];const context={state:{mode:'operacao',operationView:'motoristas'},$:id=>elements.get(id),renderOperationDashboard:()=>rendered.push('operation')};
+ vm.createContext(context);vm.runInContext(functions.map(n=>n.getText(parsed)).join('\n'),context);
+ assert.doesNotThrow(()=>context.refresh());assert.deepEqual(rendered,['operation']);
+ assert.equal(elements.get('#receipt-audit').hidden,true);assert.equal(elements.get('#hero-section').style.display,'none');assert.equal(elements.get('#operation-section').style.display,'');assert.equal(elements.get('#ranking-section').style.display,'');
+ context.state.mode='geral';context.applyModeVisibility();assert.equal(elements.get('#receipt-audit').hidden,false);assert.equal(elements.get('#operation-section').style.display,'none');
+});

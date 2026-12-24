@@ -6768,6 +6768,7 @@ function showDriverDetail() {
 function applyModeVisibility() {
   const mode=state.mode;
   const vis=(sel,show)=>{const el=$(sel);if(el)el.style.display=show?'':'none';};
+  const audit=$('#receipt-audit');if(audit)audit.hidden=mode!=='geral';
   vis('#data-quality-banner', mode==='geral'||mode==='operacao'||mode==='torre'||mode==='base');
   vis('#hero-section', mode==='geral');
   vis('#executive-kpis', mode==='geral');
@@ -6809,7 +6810,6 @@ function refresh() {
   document.body.classList.toggle('anjun-awaiting',waiting);
   const placeholder=document.getElementById('anjun-awaiting-panel');if(placeholder)placeholder.hidden=!waiting;
   if(waiting){document.getElementById('window-info').textContent='—';document.getElementById('day-count').textContent='0';return;}
-  if(state.mode!=='geral')vis('#receipt-audit',false);
   if(state.mode==='operacao'){applyModeVisibility();renderOperationDashboard();return;}
   setSlaLoading('operation',false);
   if($('#operation-priority-modal')?.open)$('#operation-priority-modal').close();

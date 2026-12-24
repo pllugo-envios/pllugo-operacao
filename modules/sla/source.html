@@ -6156,6 +6156,7 @@ function showDriverDetail() {
 function applyModeVisibility() {
   const mode=state.mode;
   const vis=(sel,show)=>{const el=$(sel);if(el)el.style.display=show?'':'none';};
+  const audit=$('#receipt-audit');if(audit)audit.hidden=mode!=='geral';
   vis('#data-quality-banner', mode==='geral'||mode==='operacao'||mode==='torre'||mode==='base');
   vis('#hero-section', mode==='geral');
   vis('#executive-kpis', mode==='geral');
@@ -6193,7 +6194,6 @@ function renderReceiptAudit(filtered) {
   if(missing.length)panel.insertAdjacentHTML('beforeend','<p style="margin:10px 0 0;font-size:11px;color:var(--warning)">Há dias sem relatório de recebimento disponível: '+missing.map(c=>labels[c]).join(', ')+'. Esses dias não compõem a base recebida do SLA Geral.</p>');
 }
 function refresh() {
-  if(state.mode!=='geral')vis('#receipt-audit',false);
   if(state.mode==='operacao'){applyModeVisibility();renderOperationDashboard();return;}
   setSlaLoading('operation',false);
   if($('#operation-priority-modal')?.open)$('#operation-priority-modal').close();
