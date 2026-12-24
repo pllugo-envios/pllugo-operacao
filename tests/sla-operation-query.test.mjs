@@ -1,8 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
 import {compileSlaQuery,slaResult} from '../supabase/functions/pllugo-operacao/lib/sla-query.ts';
 const request=(extra={})=>({schema:'public',table:'operational_orders',op:'select',filters:[],orders:[],summary:'operation',operation:{start:'2026-11-02',end:'2026-11-02'},...extra});
+async function assertDriverSourceParity(db, start, end, expected) {
+ const migration=await readFile(new URL('../supabase/migrations/20261224050840_align_driver_operation_sla.sql',import.meta.url),'utf8');
+ const endOfFunction=migration.indexOf('revoke all on function app.operation_route_rows');
+ await db.exec('create schema app;'+migration.slice(0,endOfFunction));
+ const result=await db.query(
+  'select * from app.operation_route_rows($1,$2) order by unit,source,date,driver_name',
+  [start,end],
+ );
+ const rows=result.rows.map(row=>({...row,date:row.date.toISOString().slice(0,10)}));
+ assert.deepEqual(rows,expected,'Driver and SLA Operacao must use the same route evidence and deduplication');
+}
 test('operação exige período válido, somente leitura e filtros próprios',()=>{
  for(const change of [{operation:{start:'2026-02-30',end:'2026-03-01'}},{operation:{start:'2025-01-01',end:'2026-11-02'}},{operation:{start:'2026-11-03',end:'2026-11-02'}},{operation:{start:'2026-11-02',end:'2026-11-02',sql:'drop'}},{table:'orders'},{op:'delete'},{filters:[{column:'unit',op:'eq',value:'rbp'}]}])assert.throws(()=>compileSlaQuery(request(change)));
  assert.throws(()=>compileSlaQuery(request(),{isAdmin:false,units:[],allUnits:false}));
@@ -42,6 +54,17 @@ test('conta somente entrega no dia da rota, deduplica pedidos e conserva o recor
  assert.equal(value.rows.find(r=>r.driver_name==='Sem motorista identificado').total,2,'Saídas Anjun comprovadas entram mesmo sem motorista.');
  assert.ok(value.rows.every(r=>Number(r.total)===Number(r.delivered)+Number(r.pending)));
  const admin=compileSlaQuery(request(),{isAdmin:true,units:[]});const all=slaResult((await db.query(admin.text,admin.values)).rows,admin).data;assert.ok(all.rows.some(r=>r.unit==='maua'));
+ await db.exec(`INSERT INTO imile_scan_coverage VALUES('rbp','2026-11-02','routes');
+   INSERT INTO imile_scan_events VALUES
+   ('rbp','IM1','ofd','2026-11-02T08:00-03:00','Dora'),
+   ('rbp','IM1','ofd','2026-11-02T09:00-03:00','Dora'),
+   ('rbp','IM1','delivered','2026-11-02T19:00-03:00','Dora'),
+   ('rbp','IM2','ofd','2026-11-02T10:00-03:00','Dora'),
+   ('rbp','IM2','delivered','2026-11-03T00:00-03:00','Dora');`);
+ const withScans=slaResult((await db.query(admin.text,admin.values)).rows,admin).data;
+ const imile=withScans.rows.filter(row=>row.source==='iMile'&&row.unit==='rbp');
+ assert.deepEqual(imile.map(row=>[row.total,row.delivered,row.pending,row.delivery_basis]),[[2,1,1,'same_day_route']]);
+ await assertDriverSourceParity(db,'2026-11-02','2026-11-02',withScans.rows);
  assert.equal((await db.query("SELECT count(*)::int n FROM orders")).rows[0].n,6);
  }finally{await db.close()}
 });
@@ -84,6 +107,7 @@ test('período de vários dias mantém corte diário, fuso brasileiro, reexpedi�
  const clara=all.rows.filter(r=>r.driver_name==='Clara');assert.deepEqual(clara.map(r=>[r.date,r.total,r.delivered,r.pending]),[['2026-11-01',1,0,1],['2026-11-02',1,1,0]]);
  assert.ok(!all.rows.some(r=>['Outro','Motorista antigo','Nome na assinatura','Sem rota'].includes(r.driver_name)));
  assert.ok(all.rows.every(r=>r.total===r.delivered+r.pending&&r.delivered<=r.total));
+ await assertDriverSourceParity(db,'2026-11-01','2026-11-03',all.rows);
  assert.equal((await db.query('SELECT count(*)::int n FROM operational_orders')).rows[0].n,12);
  }finally{await db.close()}
 });
