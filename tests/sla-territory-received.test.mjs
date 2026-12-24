@@ -30,6 +30,7 @@ test('abrangência separa destino externo e ausente, deduplica leituras e conser
  assert.deepEqual([j.raw_total,j.total,j.routed,j.delivered,j.pending],[2,1,1,0,1]);assert.deepEqual([im.raw_total,im.total,im.triage,im.delivered],[2,1,1,1]);
  const scoped=compileSlaQuery(req,{isAdmin:false,units:['maua']});assert.deepEqual(slaResult((await db.query(scoped.text,scoped.values)).rows,scoped).data.rows.map(r=>r.unit),['maua']);
  const history=applyAnjunReceipts([],v);assert.equal(history[0].jt_received.by_unit.maua.receipt_audit.triage,1);
+ const combined=applyAnjunReceipts([],{...v,rows:[im,{...im,unit:'maua',total:2,routed:1,delivered:1,pending:1,raw_total:5,triage:3,unknown:0}]});assert.equal(combined[0].imile_received.desconsiderados,4);
  await db.exec(`INSERT INTO shipment_details VALUES ('anjun','rbp','D','{"recipient_city":"RIBEIRÃO PIRES"}');`);
  const after=slaResult((await db.query(c.text,c.values)).rows,c).data.rows.find(r=>r.source==='anjun');assert.equal(after.total,3);assert.equal(after.unknown,0);
  }finally{await db.close();}

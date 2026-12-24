@@ -5929,6 +5929,7 @@ function renderOfensores(drivers) {
 function renderDesconsiderados(agg) {
   const section = $('#descons-section');
   if (!section) return;
+  if(state.mode==='geral'){section.style.display='none';return;}
   const show = state.mode === 'geral' && (state.carrier === 'jt_real' || state.carrier === 'pllugo') && agg.desconsiderados > 0;
   section.style.display = show ? '' : 'none';
   if (!show) return;
