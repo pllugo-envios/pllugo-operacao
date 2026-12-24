@@ -10,7 +10,7 @@ test('operação exige período válido, somente leitura e filtros próprios',()
 });
 test('conta somente entrega no dia da rota, deduplica pedidos e conserva o recorte de unidade',async()=>{
  const db=new PGlite();try{
- await db.exec(`CREATE TABLE orders(source text,unit text,order_key text,last_driver_name text,last_ofd_at timestamptz,last_delivered_at timestamptz);
+ await db.exec(`CREATE TABLE imile_scan_events(unit text,order_key text,event_type text,event_at timestamptz,driver_name text); CREATE TABLE imile_scan_coverage(unit text,date date,kind text); CREATE TABLE orders(source text,unit text,order_key text,last_driver_name text,last_ofd_at timestamptz,last_delivered_at timestamptz);
  CREATE TABLE operational_orders(source text,unit text,order_key text,driver_name text,operational_date date,ofd_at timestamptz,occurrence_type text);
  CREATE TABLE sla_days(date date,source text,total int,entregues int,pendentes int,problematicos int,sla numeric,sla_sameday numeric,desconsiderados int,desconsiderados_pedidos jsonb,by_unit jsonb,updated_at timestamptz);
  CREATE TABLE order_events(source text,unit text,order_key text,event_type text,event_at timestamptz,driver_name text);
@@ -48,7 +48,7 @@ test('conta somente entrega no dia da rota, deduplica pedidos e conserva o recor
 
 test('período de vários dias mantém corte diário, fuso brasileiro, reexpedições e evidência histórica',async()=>{
  const db=new PGlite();try{
- await db.exec(`CREATE TABLE orders(source text,unit text,order_key text,last_driver_name text,last_ofd_at timestamptz,last_delivered_at timestamptz);
+ await db.exec(`CREATE TABLE imile_scan_events(unit text,order_key text,event_type text,event_at timestamptz,driver_name text); CREATE TABLE imile_scan_coverage(unit text,date date,kind text); CREATE TABLE orders(source text,unit text,order_key text,last_driver_name text,last_ofd_at timestamptz,last_delivered_at timestamptz);
  CREATE TABLE operational_orders(source text,unit text,order_key text,driver_name text,operational_date date,ofd_at timestamptz,delivered_at timestamptz,occurrence_type text);
  CREATE TABLE sla_days(date date,source text,by_unit jsonb,updated_at timestamptz);
  CREATE TABLE order_events(source text,unit text,order_key text,event_type text,event_at timestamptz,driver_name text);
@@ -90,7 +90,7 @@ test('período de vários dias mantém corte diário, fuso brasileiro, reexpedi�
 
 test('Anjun preserva a rota antiga ao reimportar coorte reexpedida e deduplica eventos sem somar entregas tardias',async()=>{
  const db=new PGlite();try{
- await db.exec(`CREATE TABLE orders(source text,unit text,order_key text,last_driver_name text,last_ofd_at timestamptz,last_delivered_at timestamptz);
+ await db.exec(`CREATE TABLE imile_scan_events(unit text,order_key text,event_type text,event_at timestamptz,driver_name text); CREATE TABLE imile_scan_coverage(unit text,date date,kind text); CREATE TABLE orders(source text,unit text,order_key text,last_driver_name text,last_ofd_at timestamptz,last_delivered_at timestamptz);
  CREATE TABLE operational_orders(source text,unit text,order_key text,driver_name text,operational_date date,ofd_at timestamptz,delivered_at timestamptz,occurrence_type text);
  CREATE TABLE sla_days(date date,source text,by_unit jsonb,updated_at timestamptz);
  CREATE TABLE order_events(source text,unit text,order_key text,event_type text,event_at timestamptz,driver_name text);
@@ -108,7 +108,7 @@ test('Anjun preserva a rota antiga ao reimportar coorte reexpedida e deduplica e
 
 test('Anjun inclui saída sem nome com prova de rota, sem duplicar nem aceitar entrega fora do dia',async()=>{
  const db=new PGlite();try{
- await db.exec(`CREATE TABLE orders(source text,unit text,order_key text,last_driver_name text,last_ofd_at timestamptz,last_delivered_at timestamptz);
+ await db.exec(`CREATE TABLE imile_scan_events(unit text,order_key text,event_type text,event_at timestamptz,driver_name text); CREATE TABLE imile_scan_coverage(unit text,date date,kind text); CREATE TABLE orders(source text,unit text,order_key text,last_driver_name text,last_ofd_at timestamptz,last_delivered_at timestamptz);
  CREATE TABLE operational_orders(source text,unit text,order_key text,driver_name text,operational_date date,ofd_at timestamptz,delivered_at timestamptz,occurrence_type text);
  CREATE TABLE sla_days(date date,source text,by_unit jsonb,updated_at timestamptz);
  CREATE TABLE order_events(source text,unit text,order_key text,event_type text,event_at timestamptz,driver_name text);

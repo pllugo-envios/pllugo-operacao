@@ -1,13 +1,14 @@
 // Receipt cohorts include unassigned parcels and retain the original daily cutoff.
+import {imileReceivedCtes} from './imile-scan-query.ts';
 export function receivedSummarySql(input:any,source:(table:string)=>string,param:(value:any)=>string){
  const valid=(value:any)=>{if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))throw Error('Período inválido.');const d=new Date(value+'T12:00:00Z');if(!Number.isFinite(+d)||d.toISOString().slice(0,10)!==value)throw Error('Período inválido.');return value;};
- if(!input||Object.keys(input).some(key=>!['start','end'].includes(key)))throw Error('Filtro inválido.');
+ if(!input||Object.keys(input).some(key=>!['start','end','includeImile'].includes(key))||input.includeImile!==undefined&&typeof input.includeImile!=='boolean')throw Error('Filtro inválido.');
  const start=valid(input.start),end=valid(input.end),span=(Date.parse(end)-Date.parse(start))/86400000;
  if(span<0||span>365)throw Error('Selecione até 366 dias.');
  const next=new Date(end+'T12:00:00Z');next.setUTCDate(next.getUTCDate()+1);
  const from=param(start+'T00:00:00-03:00')+'::timestamptz',until=param(next.toISOString().slice(0,10)+'T00:00:00-03:00')+'::timestamptz';
  const first=param(start)+'::date',last=param(end)+'::date',orders=source('orders'),events=source('order_events');
- return `WITH receipt_candidates AS (
+ return `WITH ${imileReceivedCtes(source('imile_scan_events'),source('imile_scan_coverage'),from,until)}, receipt_candidates AS (
   SELECT e.unit,e.order_key,e.event_at AS received_at FROM ${events} e
   WHERE e.source='anjun' AND e.unit='rbp' AND e.event_type='received' AND e.event_at>=${from} AND e.event_at<${until}
   UNION ALL
@@ -35,6 +36,7 @@ export function receivedSummarySql(input:any,source:(table:string)=>string,param
    count(*) FILTER(WHERE route_at>=first_received_at)::bigint AS routed,
    count(*) FILTER(WHERE done_at>=first_received_at)::bigint AS delivered
   FROM results GROUP BY unit,date
+  UNION ALL SELECT source,unit,date,total,routed,delivered FROM imile_received_groups WHERE ${input.includeImile===true?'true':'false'}
  ) SELECT jsonb_build_object('start',${first},'end',${last},'basis','same_day_received','checkedAt',now(),'rows',
   COALESCE((SELECT jsonb_agg(jsonb_build_object('source',source,'unit',unit,'date',date,'total',total,'routed',routed,'delivered',delivered,'pending',total-delivered) ORDER BY date,unit) FROM grouped),'[]'::jsonb)) AS value`;
 }

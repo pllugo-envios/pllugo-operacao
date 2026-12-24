@@ -4,7 +4,7 @@ import {applyAnjunReceipts,planAnjunRows} from '../lib/anjun-import.js';
 const request=(extra={})=>({schema:'public',table:'orders',op:'select',filters:[],orders:[],summary:'received',received:{start:'2026-12-22',end:'2026-12-23'},...extra});
 test('recebidos preserva pendentes sem motorista, corte diário, reexpedições e isolamento por unidade',async()=>{
  const db=new PGlite();try{
- await db.exec(`CREATE TABLE orders(source text,unit text,order_key text,first_received_at timestamptz,last_ofd_at timestamptz,last_delivered_at timestamptz);
+ await db.exec(`CREATE TABLE imile_scan_events(unit text,order_key text,event_type text,event_at timestamptz,driver_name text); CREATE TABLE imile_scan_coverage(unit text,date date,kind text); CREATE TABLE orders(source text,unit text,order_key text,first_received_at timestamptz,last_ofd_at timestamptz,last_delivered_at timestamptz);
  CREATE TABLE order_events(source text,unit text,order_key text,event_type text,event_at timestamptz);
  INSERT INTO orders VALUES
  ('anjun','rbp','PENDING','2026-12-22T08:00-03',NULL,NULL),

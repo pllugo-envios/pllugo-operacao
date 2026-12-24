@@ -1782,7 +1782,7 @@ html{scroll-padding-top:calc(var(--sla-fixed-height,140px) + 12px)}
  }
  const schema=name=>({from:table=>new Query(name,table),rpc:(rpc,args={})=>request({schema:name,rpc,args})});
  window.pllugoSlaClient={...schema('public'),schema,operationSummary:(start,end)=>request({schema:'public',table:'operational_orders',op:'select',filters:[],orders:[],summary:'operation',operation:{start,end}}),auth:{getSession:async()=>{await ready;return {data:{session:{user:identity}}}},getUser:async()=>{await ready;return {data:{user:identity}}},onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),signOut:async()=>({error:null}),signInWithPassword:async()=>({error:{message:'Entre pelo app Pllugo.'}})}};
- window.pllugoSlaClient.receivedSummary=(start,end)=>request({schema:'public',table:'orders',op:'select',filters:[],orders:[],summary:'received',received:{start,end}});
+ window.pllugoSlaClient.receivedSummary=(start,end)=>request({schema:'public',table:'orders',op:'select',filters:[],orders:[],summary:'received',received:{start,end,includeImile:true}});
  window.pllugoSlaReady=ready;
  window.pllugoExportDriverReport=async report=>{
   const result=await request({driverReport:report});
@@ -3608,8 +3608,9 @@ function historyForUnit(unit) {
       if (u) scoped[src] = u;
     }
     scoped.anjun_received=day.anjun_received?.by_unit?.[unit]||null;
+    scoped.imile_received=day.imile_received?.by_unit?.[unit]||null;
     return scoped;
-  }).filter(day => day.jt || day.imile || day.jt_real || day.anjun || day.anjun_received);
+  }).filter(day => day.jt || day.imile || day.jt_real || day.anjun || day.anjun_received || day.imile_received);
   for (const day of history) day.pllugo = mergePllugo(day.jt_real || day.jt, day.imile, day.anjun);
   return history;
 }
@@ -4008,16 +4009,23 @@ var pllugoAnjunImport = (() => {
     });
   }
   function applyAnjunReceipts(history, payload) {
-    if (payload?.basis !== "same_day_received" || !Array.isArray(payload.rows)) throw Error("Base de recebidos Anjun indispon\xEDvel.");
+    if (payload?.basis !== "same_day_received" || !Array.isArray(payload.rows)) throw Error("Base de recebidos indispon\xEDvel.");
     const days = new Map(history.map((day) => [day.date, { ...day }]));
+    const groups = /* @__PURE__ */ new Map();
     for (const row of payload.rows) {
-      if (row.source !== "anjun" || row.unit !== "rbp" || !/^\d{4}-\d{2}-\d{2}$/.test(row.date)) throw Error("Recebidos Anjun fora do escopo.");
+      if (!(row.source === "anjun" && row.unit === "rbp" || row.source === "imile" && ["maua", "maua2", "rbp"].includes(row.unit)) || !/^\d{4}-\d{2}-\d{2}$/.test(row.date)) throw Error("Recebidos fora do escopo.");
       const [total, routed, delivered, pending] = [row.total, row.routed, row.delivered, row.pending].map(Number);
       if (![total, routed, delivered, pending].every((n) => Number.isSafeInteger(n) && n >= 0) || routed > total || delivered > total || pending !== total - delivered) throw Error("Totais de recebidos Anjun inconsistentes.");
-      const day = days.get(row.date) || { date: row.date };
       const data = { total, entregues: delivered, pendentes: pending, recebidos: total, rota_total: routed, rota_entregues: delivered, rota_pendentes: Math.max(0, routed - delivered), problematicos: 0, desconsiderados: 0, sla: total ? Math.round(1e3 * delivered / total) / 10 : 0, drivers: [], delivery_basis: "same_day_received" };
-      day.anjun_received = { ...data, by_unit: { rbp: data } };
-      days.set(row.date, day);
+      const key = row.date + "|" + row.source;
+      if (!groups.has(key)) groups.set(key, { date: row.date, source: row.source, units: {} });
+      if (groups.get(key).units[row.unit]) throw Error("Recebidos duplicados para unidade/data.");
+      groups.get(key).units[row.unit] = data;
+    }
+    for (const group of groups.values()) {
+      const day = days.get(group.date) || { date: group.date }, parts = Object.values(group.units), total = parts.reduce((s, u) => s + u.total, 0), delivered = parts.reduce((s, u) => s + u.entregues, 0), routed = parts.reduce((s, u) => s + u.rota_total, 0);
+      day[group.source + "_received"] = { ...parts[0], total, recebidos: total, entregues: delivered, pendentes: total - delivered, rota_total: routed, rota_entregues: delivered, rota_pendentes: Math.max(0, routed - delivered), sla: total ? Math.round(1e3 * delivered / total) / 10 : 0, by_unit: group.units };
+      days.set(group.date, day);
     }
     return [...days.values()].sort((a, b) => a.date.localeCompare(b.date));
   }
@@ -4120,9 +4128,9 @@ function jtRouteSourceForDay(day) {
   return jtRouteSummary({ drivers, by_unit: byUnit, recebidos });
 }
 function sourceForDay(day, carrier) {
-  if (carrier === 'pllugo') return mergePllugo(jtRouteSourceForDay(day), day.imile, state.mode==='geral'?day.anjun_received:day.anjun);
+  if (carrier === 'pllugo') return mergePllugo(jtRouteSourceForDay(day), state.mode==='geral'?day.imile_received:day.imile, state.mode==='geral'?day.anjun_received:day.anjun);
   if (carrier === 'jt' || carrier === 'jt_real') return jtRouteSourceForDay(day);
-  if (carrier === 'imile') return day.imile;
+  if (carrier === 'imile') return state.mode==='geral'?day.imile_received:day.imile;
   if (carrier === 'anjun') return state.mode==='geral'?day.anjun_received:day.anjun;
   return null;
 }
@@ -6407,8 +6415,9 @@ function renderHero(agg, drivers) {
   pill.className = 'hero-status-pill ' + cat.cls;
   pill.textContent = cat.label + (agg.sla >= TARGET_SLA ? ' · dentro da meta' : agg.sla >= 80 ? ' · requer atenção' : ' · ação imediata');
   $('#hero-context').innerHTML = `<strong>${fmt(agg.entregues)}</strong> entregues de <strong>${fmt(agg.total)}</strong> na base elegível · <strong>${fmt(agg.pendentes)}</strong> ofensas · <strong>${fmt(agg.desconsiderados||0)}</strong> excluídos por não responsabilidade · <strong>${agg.labels.length}</strong> dia(s)`;
-  if(state.mode==='geral'&&state.carrier==='anjun'){
-    const routed=filteredHistory().reduce((sum,day)=>sum+(Number(day.anjun_received?.rota_total)||0),0);
+  if(state.mode==='geral'&&['anjun','imile'].includes(state.carrier)){
+    const field=state.carrier+'_received';
+    const routed=filteredHistory().reduce((sum,day)=>sum+(Number(day[field]?.rota_total)||0),0);
     $('#hero-context').innerHTML=`<strong>${fmt(agg.total)}</strong> recebidos → <strong>${fmt(routed)}</strong> saíram em rota → <strong>${fmt(agg.entregues)}</strong> entregues no mesmo dia do recebimento.<br><span style="color:var(--gray-500)">Inclui pedidos sem motorista ou sem saída. Cada dia mantém seu próprio corte à meia-noite.</span>`;
   }
   if (state.carrier === 'jt_real' && agg.slaSameday != null) {
@@ -6426,6 +6435,9 @@ function renderHero(agg, drivers) {
   $('#hero-drivers').textContent = fmt(drivers.length);
   const ofensores = drivers.filter(d => d.sla < TARGET_SLA && d.total >= 5).length;
   $('#hero-drivers-sub').textContent = ofensores ? `${ofensores} abaixo da meta` : 'todos na meta';
+  if(state.mode==='geral'&&state.carrier==='imile'&&!filteredHistory().some(day=>day.imile_received)){
+    $('#hero-sla').textContent='—';$('#hero-pill').textContent='Aguardando recebidos';$('#hero-total').textContent='—';$('#hero-entregues').textContent='—';$('#hero-pendentes').textContent='—';$('#hero-context').textContent='Importe a Leitura do recebimento e o Escaneamento de saída para este período.';
+  }
 }
 
 function renderCharts(agg) {

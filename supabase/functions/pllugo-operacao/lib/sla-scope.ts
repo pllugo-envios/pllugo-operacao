@@ -5,7 +5,7 @@ export function scopedSlaSource(table:string,scope:UnitScope,param:(value:any)=>
  // Keep the wire parameter as text; postgres.js otherwise serializes JSON again.
  const keys=param(JSON.stringify(units))+'::text::jsonb';
  const matches=(column:string)=>`${keys} ? ${column}`;
- if(['orders','order_events','operational_orders','v_order_current_intelligence','driver_interventions'].includes(table))return `(SELECT * FROM public."${table}" s WHERE ${matches('s.unit')})`;
+ if(['orders','order_events','operational_orders','v_order_current_intelligence','driver_interventions','imile_scan_events','imile_scan_coverage'].includes(table))return `(SELECT * FROM public."${table}" s WHERE ${matches('s.unit')})`;
  if(table==='sla_days')return `(SELECT d.date,d.source,s.total,s.entregues,s.pendentes,s.problematicos,
    CASE WHEN s.total>0 THEN round(100.0*s.entregues/s.total,1) ELSE 0 END AS sla,
    s.sla_sameday,s.desconsiderados,COALESCE((SELECT jsonb_agg(p) FROM jsonb_each(s.by_unit) u CROSS JOIN LATERAL jsonb_array_elements(COALESCE(u.value->'desconsiderados_pedidos','[]'::jsonb)) p),'[]'::jsonb) AS desconsiderados_pedidos,

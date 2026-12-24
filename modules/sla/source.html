@@ -3453,8 +3453,9 @@ function historyForUnit(unit) {
       if (u) scoped[src] = u;
     }
     scoped.anjun_received=day.anjun_received?.by_unit?.[unit]||null;
+    scoped.imile_received=day.imile_received?.by_unit?.[unit]||null;
     return scoped;
-  }).filter(day => day.jt || day.imile || day.jt_real || day.anjun_received);
+  }).filter(day => day.jt || day.imile || day.jt_real || day.anjun_received || day.imile_received);
   for (const day of history) day.pllugo = mergePllugo(day.jt_real || day.jt, day.imile);
   return history;
 }
@@ -3573,9 +3574,9 @@ function jtRouteSourceForDay(day) {
   return jtRouteSummary({ drivers, by_unit: byUnit, recebidos });
 }
 function sourceForDay(day, carrier) {
-  if (carrier === 'pllugo') return mergePllugo(jtRouteSourceForDay(day), day.imile);
+  if (carrier === 'pllugo') return mergePllugo(jtRouteSourceForDay(day), state.mode==='geral'?day.imile_received:day.imile);
   if (carrier === 'jt' || carrier === 'jt_real') return jtRouteSourceForDay(day);
-  if (carrier === 'imile') return day.imile;
+  if (carrier === 'imile') return state.mode==='geral'?day.imile_received:day.imile;
   return null;
 }
 
@@ -5849,8 +5850,9 @@ function renderHero(agg, drivers) {
   pill.className = 'hero-status-pill ' + cat.cls;
   pill.textContent = cat.label + (agg.sla >= TARGET_SLA ? ' · dentro da meta' : agg.sla >= 80 ? ' · requer atenção' : ' · ação imediata');
   $('#hero-context').innerHTML = `<strong>${fmt(agg.entregues)}</strong> entregues de <strong>${fmt(agg.total)}</strong> na base elegível · <strong>${fmt(agg.pendentes)}</strong> ofensas · <strong>${fmt(agg.desconsiderados||0)}</strong> excluídos por não responsabilidade · <strong>${agg.labels.length}</strong> dia(s)`;
-  if(state.mode==='geral'&&state.carrier==='anjun'){
-    const routed=filteredHistory().reduce((sum,day)=>sum+(Number(day.anjun_received?.rota_total)||0),0);
+  if(state.mode==='geral'&&['anjun','imile'].includes(state.carrier)){
+    const field=state.carrier+'_received';
+    const routed=filteredHistory().reduce((sum,day)=>sum+(Number(day[field]?.rota_total)||0),0);
     $('#hero-context').innerHTML=`<strong>${fmt(agg.total)}</strong> recebidos → <strong>${fmt(routed)}</strong> saíram em rota → <strong>${fmt(agg.entregues)}</strong> entregues no mesmo dia do recebimento.<br><span style="color:var(--gray-500)">Inclui pedidos sem motorista ou sem saída. Cada dia mantém seu próprio corte à meia-noite.</span>`;
   }
   if (state.carrier === 'jt_real' && agg.slaSameday != null) {
@@ -5868,6 +5870,9 @@ function renderHero(agg, drivers) {
   $('#hero-drivers').textContent = fmt(drivers.length);
   const ofensores = drivers.filter(d => d.sla < TARGET_SLA && d.total >= 5).length;
   $('#hero-drivers-sub').textContent = ofensores ? `${ofensores} abaixo da meta` : 'todos na meta';
+  if(state.mode==='geral'&&state.carrier==='imile'&&!filteredHistory().some(day=>day.imile_received)){
+    $('#hero-sla').textContent='—';$('#hero-pill').textContent='Aguardando recebidos';$('#hero-total').textContent='—';$('#hero-entregues').textContent='—';$('#hero-pendentes').textContent='—';$('#hero-context').textContent='Importe a Leitura do recebimento e o Escaneamento de saída para este período.';
+  }
 }
 
 function renderCharts(agg) {

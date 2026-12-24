@@ -34,12 +34,12 @@ export function compileSlaQuery(q:any,scope?:UnitScope){
  if(q.summary==='received'){
   if(q.schema!=='public'||q.table!=='orders'||op!=='select'||!Array.isArray(q.filters)||q.filters.length||!Array.isArray(q.orders)||q.orders.length)return fail();
   let text:string;try{text=receivedSummarySql(q.received,table=>scope&&!scope.isAdmin?scopedSlaSource(table,scope,param):'public.'+ident(table),param);}catch{return fail();}
-  return {text,values,scalar:true,single:null,requiresRobot:false};
+  return {text,values,scalar:true,single:null,requiresRobot:false,slaUnits:scope&&!scope.isAdmin?scope.units:['maua','maua2','rbp']};
  }
  if(q.summary==='operation'){
    if(q.schema!=='public'||q.table!=='operational_orders'||op!=='select'||!Array.isArray(q.filters)||q.filters.length||!Array.isArray(q.orders)||q.orders.length)return fail();
    let text:string;try{text=operationSummarySql(q.operation,table=>scope&&!scope.isAdmin?scopedSlaSource(table,scope,param):'public.'+ident(table),param);}catch{return fail();}
-   return {text,values,scalar:true,single:null,requiresRobot:false};
+   return {text,values,scalar:true,single:null,requiresRobot:false,slaUnits:scope&&!scope.isAdmin?scope.units:['maua','maua2','rbp']};
  }
  let source=table;if(scope&&!scope.isAdmin){try{source=scopedSlaSource(q.table,scope,param);}catch{return fail();}}
  if(q.summary!==undefined){

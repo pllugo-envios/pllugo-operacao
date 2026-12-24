@@ -1,5 +1,6 @@
 // Read-only daily route cohorts. A delivery must follow dispatch on the same
 // São Paulo calendar day, even when the selected period includes several days.
+import {imileRouteCtes} from './imile-scan-query.ts';
 export function operationSummarySql(input:any,source:(table:string)=>string,param:(value:any)=>string){
  const date=(value:any)=>{if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))throw Error('Período da operação inválido.');const d=new Date(value+'T12:00:00Z');if(!Number.isFinite(+d)||d.toISOString().slice(0,10)!==value)throw Error('Período da operação inválido.');return value};
  if(!input||Object.keys(input).some(key=>!['start','end'].includes(key)))throw Error('Filtro da operação inválido.');
@@ -9,7 +10,8 @@ export function operationSummarySql(input:any,source:(table:string)=>string,para
  const from=param(start+'T00:00:00-03:00')+'::timestamptz',until=param(next.toISOString().slice(0,10)+'T00:00:00-03:00')+'::timestamptz';
  const first=param(start)+'::date',last=param(end)+'::date';
  const operations=source('operational_orders'),orders=source('orders'),days=source('sla_days'),events=source('order_events');
- return `WITH dispatch_candidates AS (
+ const imileEvents=source('imile_scan_events'),imileCoverage=source('imile_scan_coverage');
+ return `WITH ${imileRouteCtes(imileEvents,imileCoverage,from,until)}, dispatch_candidates AS (
   SELECT
    o.source,o.unit,o.order_key,o.ofd_at,o.delivered_at,o.occurrence_type,
    (o.ofd_at AT TIME ZONE 'America/Sao_Paulo')::date AS date,
@@ -50,7 +52,8 @@ export function operationSummarySql(input:any,source:(table:string)=>string,para
   FROM ${days} s CROSS JOIN LATERAL jsonb_each(COALESCE(s.by_unit,'{}'::jsonb)) u
   CROSS JOIN LATERAL jsonb_array_elements(COALESCE(u.value->'drivers','[]'::jsonb)) d
   WHERE s.source='imile' AND s.date BETWEEN ${first} AND ${last} AND u.key IN ('maua','maua2','rbp')
- ), movements AS (SELECT * FROM routes UNION ALL SELECT * FROM imile), grouped AS (
+  AND NOT EXISTS(SELECT 1 FROM ${imileCoverage} c WHERE c.unit=u.key AND c.date=s.date AND c.kind='routes')
+ ), movements AS (SELECT * FROM routes UNION ALL SELECT * FROM imile UNION ALL SELECT * FROM imile_routes), grouped AS (
   SELECT source,unit,date,driver_name,sum(total)::bigint AS total,sum(delivered)::bigint AS delivered,
    sum(pending)::bigint AS pending,sum(problems)::bigint AS problems,delivery_basis
   FROM movements GROUP BY source,unit,date,driver_name,delivery_basis
