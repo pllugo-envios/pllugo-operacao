@@ -53,12 +53,12 @@ window.GAEL_CONFIG = {
      ================================================================ */
   data: {
     fields: {
-      sla:            { sel:'#hero-sla',        type:'percent' },
+      sla:            () => gaelVisibleMetric('sla', '#hero-sla'),
       meta:           { sel:'#exec-meta',       type:'percent', default:95 },
-      entregues:      { sel:'#hero-entregues',  type:'int' },
-      pendentes:      { sel:'#hero-pendentes',  type:'int' },
-      total:          { sel:'#hero-total',      type:'int' },
-      motoristas:     { sel:'#hero-drivers',    type:'int' },
+      entregues:      () => gaelVisibleMetric('entregues', '#hero-entregues'),
+      pendentes:      () => gaelVisibleMetric('pendentes', '#hero-pendentes'),
+      total:          () => gaelVisibleMetric('total', '#hero-total'),
+      motoristas:     () => gaelVisibleMetric('motoristas', '#hero-drivers'),
       ofensores:      { sel:'#hero-drivers-sub',type:'text' },
       gap:            { sel:'#exec-gap',        type:'text' },
       base:           { sel:'#exec-base',       type:'text' },
@@ -99,7 +99,7 @@ window.GAEL_CONFIG = {
 
   /* frase-resumo reaproveitada na saudação e no clique */
   summary: d => `${d.transportadora} está em <b>${br(d.sla)}%</b> de SLA ${d.sla >= d.meta ? '— acima da meta de' : 'contra a meta de'} ${br(d.meta)}%. `
-              + `<b>${mil(d.entregues)}</b> entregues de ${mil(d.total)} na base elegível.`,
+              + `<b>${mil(d.entregues)}</b> entregues de ${mil(d.total)} ${gaelSafe(() => state.mode === 'torre', false) ? 'com saída comprovada' : 'na base elegível'}.`,
 
   /* ================================================================
      3. NAVEGAÇÃO
@@ -266,9 +266,31 @@ function gaelEsc(v){ return String(v ?? '').replace(/[&<>'"]/g, ch => ({ '&':'&a
 function gaelSafe(fn, fallback){ try { return fn(); } catch (_) { return fallback; } }
 function gaelN(v){ return Number(v) || 0; }
 function gaelPct(v){ return v == null || !isFinite(v) ? '—' : `${Number(v).toFixed(1).replace('.', ',')}%`; }
-function gaelStatusPt(s){ return ({ critical:'Crítico', risk:'Em risco', attention:'Atenção', normal:'Normal', monitoring:'Coletando' }[s] || s || '—'); }
+function gaelStatusPt(s){ return ({ critical:'Crítico', risk:'Em risco', attention:'Atenção', normal:'Normal', monitoring:'Coletando', closed:'Encerrado' }[s] || s || '—'); }
+
+// These screens have their own verified basis. Never read a hidden legacy hero.
+function gaelVerifiedMode(){ return gaelSafe(() => ['base','torre'].includes(state.mode), false); }
+function gaelVerifiedRows(carrier = state.carrier){
+  if (state.mode !== 'torre' || CURRENT_TOWER.key !== towerReferenceDate() || CURRENT_TOWER.error) return [];
+  return (CURRENT_TOWER.data?.rows || []).filter(r => r.date >= CURRENT_RECEIPT_STARTS[({'J&T':'jt',iMile:'imile',Anjun:'anjun'})[r.source]] && (state.unit === 'all' || r.unit === state.unit) && operationCarrierMatches(r.source, carrier));
+}
+function gaelVerifiedSummary(carrier = state.carrier){
+  if (state.mode === 'torre') {
+    const rows = gaelVerifiedRows(carrier).filter(r => r.date === towerReferenceDate()), a = operationTotals(rows);
+    return {...a, entregues:a.delivered, pendentes:a.pending, motoristas:operationDrivers(rows, carrier).length};
+  }
+  const s = !BASE_CACHE.loading && !BASE_CACHE.error ? BASE_CACHE.summary : null;
+  const total = s?.eligibleReceivedCount || 0, entregues = s?.deliveredSameDayCount || 0;
+  return {total, entregues, pendentes:Math.max(0,total-entregues), sla:total?round1(100*entregues/total):0, motoristas:s?.drivers?.length || 0};
+}
+function gaelVisibleMetric(key, selector){
+  if (gaelVerifiedMode()) return gaelVerifiedSummary()[key];
+  const value = document.querySelector(selector)?.textContent || '';
+  return Number(value.replace(/\./g,'').replace(',','.').replace(/[^\d.-]/g,'')) || 0;
+}
 
 function gaelBaseHistory(daysN) {
+  if (gaelVerifiedMode()) return [];
   const all = gaelSafe(() => historyForUnit(state.unit), []);
   if (!daysN || !all.length) return all;
   const sorted = all.slice().sort((a, b) => a.date.localeCompare(b.date));
@@ -281,18 +303,22 @@ function gaelBaseHistory(daysN) {
 }
 
 function gaelFilteredHistory() {
+  if (gaelVerifiedMode()) return [];
   return gaelSafe(() => filteredHistory(), []);
 }
 
 function gaelAgg(hist = gaelFilteredHistory(), carrier = state.carrier) {
+  if (gaelVerifiedMode()) return gaelVerifiedSummary(carrier);
   return gaelSafe(() => aggregate(hist, carrier), { total:0, entregues:0, pendentes:0, sla:0 });
 }
 
 function gaelDrivers(hist = gaelFilteredHistory(), operational = true) {
+  if (gaelVerifiedMode()) return state.mode === 'torre' ? operationDrivers(gaelVerifiedRows().filter(r => r.date === towerReferenceDate()), state.carrier) : [];
   return gaelSafe(() => driversForCarrier(state.carrier, hist, { operationalJt: operational }), []);
 }
 
 function gaelDriverDaily(name, hist = gaelBaseHistory(30)) {
+  if (gaelVerifiedMode()) return state.mode === 'torre' ? (operationDrivers(gaelVerifiedRows(), state.carrier).find(d => gaelNorm(d.name) === gaelNorm(name))?.dailyHistory || []) : [];
   const days = [];
   for (const day of hist) {
     const ds = gaelSafe(() => driversForCarrier(state.carrier, [day], { operationalJt:true }), []);
@@ -575,7 +601,8 @@ function gaelEnhanceDock() {
   dock.insertBefore(header, dock.firstChild);
   dock.appendChild(quick);
   const sync = () => {
-    const sla = document.querySelector(gaelSafe(() => state.mode === 'operacao', false) ? '#operation-sla' : '#hero-sla')?.textContent?.trim() || '—';
+    const verified = gaelVerifiedMode() ? gaelVerifiedSummary() : null;
+    const sla = verified ? (verified.total ? String(verified.sla).replace('.',',') : '—') : document.querySelector(gaelSafe(() => state.mode === 'operacao', false) ? '#operation-sla' : '#hero-sla')?.textContent?.trim() || '—';
     const pill = dock.querySelector('.gael-sla-pill');
     if (pill) {
       pill.textContent = `SLA ${sla && sla !== '—' ? sla + (sla.includes('%') ? '' : '%') : '—'}`;
