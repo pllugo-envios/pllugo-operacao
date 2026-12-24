@@ -17,6 +17,7 @@ test('inventário usa provas novas, idade própria, destinos separados, entrega 
  assert.equal((await run()).revision,first.revision);const pages=await Promise.all([run({limit:2,offset:0}),run({limit:2,offset:2})]);assert.equal(pages[0].revision,pages[1].revision);
  assert.equal((await run({unit:'rbp'},{isAdmin:false,units:['maua']})).total,0);assert.equal((await run({carrier:'imile'},{isAdmin:false,units:['maua2']})).total,1);
  assert.equal((await run({end:'2026-12-21',start:'2026-12-21'})).total,0);
+ const tomorrow=await run({start:'2026-12-24',end:'2026-12-24'});assert.equal(tomorrow.total,1);assert.equal(tomorrow.rows[0].order_key,'NEW');assert.equal(tomorrow.rows[0].receipt_days.length,0);
  }finally{await db.close();}
 });
 test('inventário rejeita filtros, limites, operações e unidades manipulados',()=>{

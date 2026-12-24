@@ -41,6 +41,8 @@ export function inventoryQuerySql(input:any,source:(name:string)=>string,param:(
  CASE WHEN f.last_delivered_at>=f.last_at THEN 'delivered' WHEN f.last_ofd_at>=f.last_at THEN 'in_route' WHEN f.last_problem_reason IS NOT NULL THEN 'problem' ELSE 'received' END current_status,
  COALESCE(d.receipt_days,'[]'::jsonb) receipt_days
  FROM located f LEFT JOIN daily_json d ON d.source=f.source AND d.unit=f.unit AND d.order_key=f.order_key
- ), revision AS (SELECT md5(COALESCE(string_agg((to_jsonb(c)-'hours_since_received'-'hours_without_movement')::text,'' ORDER BY source,unit,order_key),'')) version FROM classified c), page AS (SELECT * FROM classified ORDER BY source,unit,order_key LIMIT ${param(limit)}::integer OFFSET ${param(offset)}::integer)
- SELECT jsonb_build_object('start',${param(input.start)}::text,'end',${param(input.end)}::text,'basis','verified_inventory_v2','receiptBaselines',${param(JSON.stringify(STOCK_RECEIPT_BASELINES))}::text::jsonb,'revision',(SELECT version FROM revision),'total',(SELECT count(*) FROM classified),'checkedAt',now(),'rows',COALESCE((SELECT jsonb_agg(to_jsonb(p) ORDER BY source,unit,order_key) FROM page p),'[]'::jsonb)) value`;
+ ), active AS (
+ SELECT * FROM classified WHERE jsonb_array_length(receipt_days)>0 OR classification<>'triage' AND current_status<>'delivered' AND (last_ofd_at IS NULL OR last_ofd_at<last_received_at)
+ ), revision AS (SELECT md5(COALESCE(string_agg((to_jsonb(c)-'hours_since_received'-'hours_without_movement')::text,'' ORDER BY source,unit,order_key),'')) version FROM active c), page AS (SELECT * FROM active ORDER BY source,unit,order_key LIMIT ${param(limit)}::integer OFFSET ${param(offset)}::integer)
+ SELECT jsonb_build_object('start',${param(input.start)}::text,'end',${param(input.end)}::text,'basis','verified_inventory_v2','receiptBaselines',${param(JSON.stringify(STOCK_RECEIPT_BASELINES))}::text::jsonb,'revision',(SELECT version FROM revision),'total',(SELECT count(*) FROM active),'checkedAt',now(),'rows',COALESCE((SELECT jsonb_agg(to_jsonb(p) ORDER BY source,unit,order_key) FROM page p),'[]'::jsonb)) value`;
 }

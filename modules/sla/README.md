@@ -4,6 +4,10 @@ Fonte preservada: `pllugo-envios/sla-pllugo-dashboard`, commit `e86e124044a86629
 
 ## Estrutura
 
+A partir de 24/12/2026, Gestão de Base usa `current-operations.js` e a consulta autorizada `sla-inventory-query.ts`: recebimentos comprovados desde 22/12 para Anjun e 23/12 para J&T/iMile. Carrega os recebidos do período e o estoque ainda fisicamente na base; concluídos de períodos anteriores não ocupam a fila. Não usa o cadastro legado como prova de recebimento, não agrupa IDs por aparência e não considera ocorrência como saída. Destinos externos ficam fora da fila/SLA; município ausente permanece na fila física. A idade usa o recebimento da nova base e o período em Brasília.
+
+A Torre consulta a mesma fonte de saídas/entregas D0 de SLA Operação. As observações têm horário real do relatório; snapshots antigos sem a marca `same_day_route_v2` não participam do ritmo. Histórico não recebe projeção ao vivo. Cliente, unidade e ID/alias permanecem isolados no tracking e no detalhamento do motorista. A consulta de horários é materializada uma vez, somente na Torre, sem custo adicional nas consultas normais de SLA.
+
 - `lib/app-modules.ts`: registro de telas e perfis permitidos. Novos módulos devem seguir o mesmo registro, carregamento por demanda e fronteira de acesso.
 - `components/app-shell.tsx`: navegação por módulos, sem misturar funções do SLA com tarefas.
 - `components/sla-module.tsx`: carga separada, cancelamento ao sair, comunicação com quadro isolado sem acesso aos tokens do app.
