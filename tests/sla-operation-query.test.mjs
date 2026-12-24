@@ -6,6 +6,7 @@ const request=(extra={})=>({schema:'public',table:'operational_orders',op:'selec
 test('operação exige período válido, somente leitura e filtros próprios',()=>{
  for(const change of [{operation:{start:'2026-02-30',end:'2026-03-01'}},{operation:{start:'2025-01-01',end:'2026-11-02'}},{operation:{start:'2026-11-03',end:'2026-11-02'}},{operation:{start:'2026-11-02',end:'2026-11-02',sql:'drop'}},{table:'orders'},{op:'delete'},{filters:[{column:'unit',op:'eq',value:'rbp'}]}])assert.throws(()=>compileSlaQuery(request(change)));
  assert.throws(()=>compileSlaQuery(request(),{isAdmin:false,units:[],allUnits:false}));
+ for(const driver of [false,{}, {unit:'all',source:'J&T',names:['Ana']},{unit:'rbp',source:'J&T',names:[]},{unit:'rbp',source:'J&T',names:['x'.repeat(181)]}])assert.throws(()=>compileSlaQuery(request({operation:{start:'2026-11-02',end:'2026-11-02',driver}})));
  const c=compileSlaQuery(request(),{isAdmin:false,units:['rbp'],allUnits:false});assert.equal(c.scalar,true);assert.equal(c.requiresRobot,false);assert.ok(c.values.includes('2026-11-02T00:00:00-03:00'));assert.ok(c.values.includes('2026-11-03T00:00:00-03:00'));
 });
 test('conta somente entrega no dia da rota, deduplica pedidos e conserva o recorte de unidade',async()=>{
@@ -34,6 +35,9 @@ test('conta somente entrega no dia da rota, deduplica pedidos e conserva o recor
  INSERT INTO sla_days VALUES('2026-11-02','imile',110,89,21,0,80.9,NULL,0,'[]','{"rbp":{"total":100,"entregues":80,"pendentes":20,"drivers":[{"name":"Dora","total":100,"delivered":80,"pendentes":20,"problems":0}]},"maua":{"total":10,"entregues":9,"pendentes":1,"drivers":[{"name":"Eva","total":10,"delivered":9,"pendentes":1,"problems":0}]}}',now());`);
  const compiled=compileSlaQuery(request(),{isAdmin:false,units:['rbp'],allUnits:false});
  const value=slaResult((await db.query(compiled.text,compiled.values)).rows,compiled).data;
+ const detail=compileSlaQuery(request({operation:{start:'2026-11-02',end:'2026-11-02',driver:{unit:'rbp',source:'J&T',names:['Bruno','Carlos']}}}),{isAdmin:false,units:['rbp'],allUnits:false});
+ const detailRows=slaResult((await db.query(detail.text,detail.values)).rows,detail).data;assert.equal(detailRows.total,2);assert.ok(detailRows.rows.every(r=>r.unit==='rbp'));assert.equal(detailRows.rows.find(r=>r.order_key==='NEXT').delivered_at,null);assert.equal(detailRows.rows.find(r=>r.order_key==='DUP').done,true);
+ const denied=compileSlaQuery(request({operation:{start:'2026-11-02',end:'2026-11-02',driver:{unit:'maua',source:'J&T',names:['Ana']}}}),{isAdmin:false,units:['rbp'],allUnits:false});assert.equal(slaResult((await db.query(denied.text,denied.values)).rows,denied).data.total,0);
  assert.equal(value.start,'2026-11-02');assert.equal(value.end,'2026-11-02');assert.ok(value.rows.every(r=>r.unit==='rbp'));
  const totals=value.rows.reduce((s,r)=>({total:s.total+Number(r.total),delivered:s.delivered+Number(r.delivered),pending:s.pending+Number(r.pending)}),{total:0,delivered:0,pending:0});
  assert.deepEqual(totals,{total:105,delivered:82,pending:23});assert.equal(value.basis,'same_day_route');

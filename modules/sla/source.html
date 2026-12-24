@@ -1338,7 +1338,7 @@
           <div class="bm-panel-head">
             <div>
               <div class="bm-panel-title">Recebido × saiu em rota × retido, por dia</div>
-            <div class="bm-panel-sub">O backlog é reconstruído por data e considera apenas recebidos até 11:30. Cargas recebidas depois disso são tratadas como antecipação do dia seguinte.</div>
+            <div class="bm-panel-sub">Recebimentos comprovados durante todo o dia. Saída e entrega têm corte à meia-noite. A fila atual exclui pedidos em rota, entregues e erros de triagem.</div>
             </div>
             <div class="bm-actions"><button type="button" class="base-ghost-btn" id="bm-export-backlog">Exportar Excel</button></div>
           </div>
@@ -3500,6 +3500,7 @@ function unitMapForDay(day) {
 let state = { mode: 'geral', operationView: 'motoristas', period: 1, customDay: null, customStart: null, customEnd: null, carrier: 'pllugo', unit: 'all', selectedDriver: null, sort: { col: 'pendentes', dir: 'desc' } };
 /* SLA_OPERATION_MODULE */
 /* SLA_GENERAL_MODULE */
+/* SLA_CURRENT_OPERATIONS_MODULE */
 /* SLA_ANJUN_IMPORT_MODULE */
 let charts = { sla: null, vol: null, detail: null };
 
@@ -4202,8 +4203,8 @@ function bmCountBy(rows, keyFn, labelFn) {
     const e = map.get(k);
     e.count++;
     e.aging += r.agingDays;
-    if (r.agingDays >= 3) e.over3++;
-    if (r.agingDays >= 6) e.over6++;
+    if (r.agingDays > 3) e.over3++;
+    if (r.agingDays > 6) e.over6++;
     if (r.dwellHours >= 24) e.noMove++;
     if (r.attempts >= 2) e.attempts++;
   }
@@ -4674,9 +4675,10 @@ function renderTowerV2Cockpit(all) {
   cockpit.classList.toggle('active', FEATURE_TOWER_V2_UI);
   if (!FEATURE_TOWER_V2_UI) return;
 
-  const total = all.reduce((s, x) => s + (Number(x.total) || 0), 0);
-  const delivered = all.reduce((s, x) => s + (Number(x.delivered) || 0), 0);
-  const pending = all.reduce((s, x) => s + (Number(x.pendentes) || 0), 0);
+  const routeTotals=typeof currentTowerTotals==='function'?currentTowerTotals():null;
+  const total = routeTotals?routeTotals.total:all.reduce((s, x) => s + (Number(x.total) || 0), 0);
+  const delivered = routeTotals?routeTotals.delivered:all.reduce((s, x) => s + (Number(x.delivered) || 0), 0);
+  const pending = routeTotals?routeTotals.pending:all.reduce((s, x) => s + (Number(x.pendentes) || 0), 0);
   const sla = total ? round1(100 * delivered / total) : 0;
   const deliveredPct = total ? round1(100 * delivered / total) : 0;
   const pendingPct = total ? round1(100 * pending / total) : 0;
@@ -4855,8 +4857,8 @@ function exportBaseRows(rows, filename) {
   if (s) {
     const resumo = [
       { indicador: 'Recebidos na janela', valor: s.receivedCount },
-      { indicador: 'Recebidos elegíveis até 11:30', valor: s.eligibleReceivedCount },
-      { indicador: 'Recebidos antecipados após 11:30', valor: s.anticipatedCount },
+      { indicador: 'Recebidos elegíveis pela abrangência', valor: s.eligibleReceivedCount },
+      { indicador: 'Destinos separados do SLA', valor: s.anticipatedCount },
       { indicador: 'Saíram em rota no mesmo dia', valor: s.ofdSameDayCount },
       { indicador: 'Entregues no mesmo dia', valor: s.deliveredSameDayCount },
       { indicador: 'Backlog da janela', valor: s.backlog.length },
@@ -4958,7 +4960,7 @@ function renderBaseManagement() {
   if (alert) {
     if (BASE_CACHE.error) {
       alert.style.display = ''; alert.className = 'bm-alert error';
-      alert.innerHTML = '<strong>Base granular indisponível.</strong><br>' + escapeHTML(BASE_CACHE.error) + '<br>Confirme se a migration de <code>orders / order_events / v_order_current_intelligence</code> foi aplicada e se os relatórios de bipagem foram importados.';
+      alert.innerHTML = '<strong>Não foi possível conferir a nova base.</strong><br>' + escapeHTML(BASE_CACHE.error) + '<br>Use Atualizar base para consultar novamente os recebimentos comprovados.';
     } else if (BASE_CACHE.truncated) {
       alert.style.display = ''; alert.className = 'bm-alert';
       alert.innerHTML = '<strong>Leitura truncada.</strong> A base passou de ' + bmNum(BM_ROW_CAP) + ' registros nesta janela. Reduza o período para uma leitura completa.';
@@ -5012,11 +5014,11 @@ function bmRenderPanorama() {
   if (ring) ring.style.setProperty('--value', String(rate == null ? 0 : Math.max(0, Math.min(100, rate))));
   setText('#base-route-pct', rate == null ? '—' : Math.round(rate) + '%');
   setText('#base-route-main', bmPct(rate));
-  setText('#base-route-sub', bmNum(s.ofdSameDayCount) + ' com saída no dia de ' + bmNum(s.eligibleReceivedCount) + ' elegíveis até 11:30 · ' + bmNum(s.anticipatedCount) + ' antecipados D+1.');
+  setText('#base-route-sub', bmNum(s.ofdSameDayCount) + ' com saída no dia de ' + bmNum(s.eligibleReceivedCount) + ' recebidos elegíveis · ' + bmNum(s.anticipatedCount) + ' destinos separados do SLA.');
 
   const base = Math.max(1, s.receivedCount);
   const steps = [
-    { k: 'recebidos', label: 'Recebidos', v: s.receivedCount, sub: bmNum(s.eligibleReceivedCount) + ' elegíveis · ' + bmNum(s.anticipatedCount) + ' antecipados' },
+    { k: 'recebidos', label: 'Recebidos', v: s.receivedCount, sub: bmNum(s.eligibleReceivedCount) + ' elegíveis · ' + bmNum(s.anticipatedCount) + ' destinos separados' },
     { k: 'backlog-ofd', label: 'Saíram em rota (mesmo dia)', v: s.ofdSameDayCount, sub: bmPct(s.routeRate) + ' dos elegíveis' },
     { k: 'entregues-dia', label: 'Entregues no mesmo dia', v: s.deliveredSameDayCount, sub: bmPct(s.eligibleReceivedCount ? round1(100 * s.deliveredSameDayCount / s.eligibleReceivedCount) : null) + ' dos elegíveis' },
     { k: 'backlog', label: 'Retidos na base', v: s.backlog.length, sub: bmPct(s.retentionRate) + ' dos elegíveis', crit: true },
@@ -5029,11 +5031,11 @@ function bmRenderPanorama() {
     '</button>').join('');
 
   const cards = [
-    { t: 'backlog', l: 'Backlog do dia', v: bmNum(s.backlog.length), d: 'recebidos até 11:30 sem saída', c: 'warn' },
+    { t: 'backlog', l: 'Backlog do dia', v: bmNum(s.backlog.length), d: 'recebidos sem saída, exceto triagem', c: 'warn' },
     { t: 'retidos3', l: 'Retidos > 3 dias', v: bmNum(s.retidos3.length), d: 'pendentes fora da rota', c: 'warn' },
     { t: 'retidos6', l: 'Retidos > 6 dias', v: bmNum(s.retidos6.length), d: 'fila crítica', c: 'critical' },
-    { t: 'retidos', l: 'Fila em aberto', v: bmNum(s.retained.length), d: 'todos os pedidos não entregues', c: '' },
-    { t: 'received-route', l: 'Recebidos → Rota', v: bmPct(s.routeRate), d: 'taxa sobre elegíveis até 11:30', c: s.routeRate != null && s.routeRate >= 95 ? 'good' : 'warn' },
+    { t: 'retidos', l: 'Fila na base', v: bmNum(s.retained.length), d: 'sem saída ou entrega após o recebimento', c: '' },
+    { t: 'received-route', l: 'Recebidos → Rota', v: bmPct(s.routeRate), d: 'sobre recebidos elegíveis do dia inteiro', c: s.routeRate != null && s.routeRate >= 95 ? 'good' : 'warn' },
     { t: 'nunca-saiu', l: 'Nunca saiu em rota', v: bmNum(s.neverRouted), d: 'sem nenhuma tentativa registrada', c: 'critical' },
     { t: 'sem-movimento', l: 'Sem mov. > 24h', v: bmNum(s.noMove24), d: 'sem nenhuma leitura recente', c: 'warn' },
     { t: 'tentativas', l: '2+ tentativas', v: bmNum(s.attempts2), d: 'saíram e voltaram mais de uma vez', c: 'warn' },
@@ -5602,7 +5604,7 @@ function bmInstallHandlers() {
     if (row) {
       const list = row.closest('#bm-critical-list') ? BASE_DRAWER_ROWS : BASE_DRAWER_ROWS;
       const r = list[Number(row.dataset.baseRowIndex)];
-      if (r) openOrderTracking(r.order_key || r.tracking_number);
+      if (r) openOrderTracking(r.order_key || r.tracking_number,r);
     }
   });
 
@@ -5639,7 +5641,7 @@ function bmInstallHandlers() {
     const s = BASE_CACHE.summary;
     if (!s) return;
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(s.perDay.map(d => ({ data: d.date, recebidos: d.received, elegiveis_ate_1130: d.eligible, antecipados_apos_1130: d.anticipated, sairam_em_rota: d.ofd, entregues_no_dia: d.delivered, retidos: d.backlog, taxa_rota: d.routeRate, taxa_retencao: d.retentionRate }))), 'Backlog diário');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(s.perDay.map(d => ({ data: d.date, recebidos: d.received, elegiveis_por_abrangencia: d.eligible, destinos_separados: d.anticipated, sairam_em_rota: d.ofd, entregues_no_dia: d.delivered, retidos: d.backlog, taxa_rota: d.routeRate, taxa_retencao: d.retentionRate }))), 'Backlog diário');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(s.backlog.map(bmRowRecord)), 'Pedidos retidos');
     XLSX.writeFile(wb, 'pllugo_backlog_' + bmFileStamp() + '.xlsx');
   });
@@ -5840,7 +5842,7 @@ function installMatureInteractions(){
     const driverRow=e.target.closest('[data-drawer-driver-index]');
     if(driverRow){const d=DRAWER_DRIVER_ROWS[Number(driverRow.dataset.drawerDriverIndex)]; if(d)openDriverDrawer(d); return;}
     const baseRow=e.target.closest('[data-base-row-index]');
-    if(baseRow){const r=BASE_DRAWER_ROWS[Number(baseRow.dataset.baseRowIndex)]; if(r){closeDrawer();openOrderTracking(r.order_key||r.tracking_number);} return;}
+    if(baseRow){const r=BASE_DRAWER_ROWS[Number(baseRow.dataset.baseRowIndex)]; if(r){closeDrawer();openOrderTracking(r.order_key||r.tracking_number,r);} return;}
   });
   $('#app-drawer-actions')?.addEventListener('click',e=>{
     if(e.target.closest('#drawer-whatsapp-btn')&&DRAWER_CONTEXT.driver)openWhatsAppForDriver(DRAWER_CONTEXT.driver);

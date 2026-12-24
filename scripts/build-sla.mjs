@@ -9,6 +9,7 @@ export async function buildSla(){
  const replace=(from,to)=>{if(!html.includes(from))throw Error('SLA integration anchor changed: '+from.slice(0,80));html=html.replace(from,to)};
  replace('/* SLA_OPERATION_MODULE */',await readFile('modules/sla/operation.js','utf8'));
  replace('/* SLA_GENERAL_MODULE */',await readFile('modules/sla/general.js','utf8'));
+ replace('/* SLA_CURRENT_OPERATIONS_MODULE */',await readFile('modules/sla/current-operations.js','utf8'));
  const anjun=await build({entryPoints:['lib/anjun-import.js'],bundle:true,write:false,format:'iife',globalName:'pllugoAnjunImport',platform:'browser',target:['es2020']});
  replace('/* SLA_ANJUN_IMPORT_MODULE */',anjun.outputFiles[0].text);
  replace('</head>','<style>'+await readFile('modules/sla/operation.css','utf8')+'</style></head>');

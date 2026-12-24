@@ -42,6 +42,9 @@
  window.pllugoSlaClient.receivedSummary=(start,end)=>request({schema:'public',table:'orders',op:'select',filters:[],orders:[],summary:'received',received:{start,end,includeImile:true,includeJt:true,territory:true}});
  window.pllugoSlaClient.generalQuery=general=>request({schema:'public',table:'orders',op:'select',filters:[],orders:[],summary:'general',general});
  window.pllugoSlaClient.generalTracking=tracking=>request({schema:'public',table:'orders',op:'select',filters:[],orders:[],summary:'tracking',tracking});
+ window.pllugoSlaClient.inventory=inventory=>request({schema:'public',table:'orders',op:'select',filters:[],orders:[],summary:'inventory',inventory});
+ window.pllugoSlaClient.operationDriverOrders=(date,driver)=>request({schema:'public',table:'operational_orders',op:'select',filters:[],orders:[],summary:'operation',operation:{start:date,end:date,driver}});
+ window.pllugoSlaClient.towerSummary=(start,end)=>request({schema:'public',table:'operational_orders',op:'select',filters:[],orders:[],summary:'operation',operation:{start,end,observations:true}});
  window.pllugoSlaReady=ready;
  window.pllugoCopyOrders=async text=>{const result=await request({copyOrders:text});if(result.error)throw Error(result.error.message||'Copie a lista selecionada.');return result.data;};
  window.pllugoExportDriverReport=async report=>{

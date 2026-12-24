@@ -3,7 +3,7 @@
 import {imileRouteCtes} from './imile-scan-query.ts';
 export function operationSummarySql(input:any,source:(table:string)=>string,param:(value:any)=>string){
  const date=(value:any)=>{if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))throw Error('Período da operação inválido.');const d=new Date(value+'T12:00:00Z');if(!Number.isFinite(+d)||d.toISOString().slice(0,10)!==value)throw Error('Período da operação inválido.');return value};
- if(!input||Object.keys(input).some(key=>!['start','end'].includes(key)))throw Error('Filtro da operação inválido.');
+ if(!input||Object.keys(input).some(key=>!['start','end','driver','observations'].includes(key))||input.observations!==undefined&&typeof input.observations!=='boolean')throw Error('Filtro da operação inválido.');
  const start=date(input.start),end=date(input.end),span=(Date.parse(end)-Date.parse(start))/86400000;
  if(span<0||span>365)throw Error('Selecione até 366 dias para acompanhar a operação.');
  const next=new Date(end+'T12:00:00Z');next.setUTCDate(next.getUTCDate()+1);
@@ -11,7 +11,11 @@ export function operationSummarySql(input:any,source:(table:string)=>string,para
  const first=param(start)+'::date',last=param(end)+'::date';
  const operations=source('operational_orders'),orders=source('orders'),days=source('sla_days'),events=source('order_events');
  const imileEvents=source('imile_scan_events'),imileCoverage=source('imile_scan_coverage');
- return `WITH ${imileRouteCtes(imileEvents,imileCoverage,from,until)}, dispatch_candidates AS (
+ const observations=input.observations===true?`, observations AS MATERIALIZED (
+ SELECT o.source,o.unit,(o.ofd_at AT TIME ZONE 'America/Sao_Paulo')::date date,max((to_jsonb(o)->>'updated_at')::timestamptz) observed_at FROM ${operations} o WHERE o.source IN ('J&T','Anjun') AND o.ofd_at>=${from} AND o.ofd_at<${until} GROUP BY o.source,o.unit,(o.ofd_at AT TIME ZONE 'America/Sao_Paulo')::date
+ UNION ALL SELECT 'iMile',c.unit,c.date,max((to_jsonb(c)->>'observed_at')::timestamptz) FROM ${imileCoverage} c WHERE c.kind='routes' AND c.date BETWEEN ${first} AND ${last} GROUP BY c.unit,c.date
+ )`:'';
+ const ctes=`WITH ${imileRouteCtes(imileEvents,imileCoverage,from,until)}, dispatch_candidates AS (
   SELECT
    o.source,o.unit,o.order_key,o.ofd_at,o.delivered_at,o.occurrence_type,
    (o.ofd_at AT TIME ZONE 'America/Sao_Paulo')::date AS date,
@@ -53,10 +57,23 @@ export function operationSummarySql(input:any,source:(table:string)=>string,para
   CROSS JOIN LATERAL jsonb_array_elements(COALESCE(u.value->'drivers','[]'::jsonb)) d
   WHERE s.source='imile' AND s.date BETWEEN ${first} AND ${last} AND u.key IN ('maua','maua2','rbp')
   AND NOT EXISTS(SELECT 1 FROM ${imileCoverage} c WHERE c.unit=u.key AND c.date=s.date AND c.kind='routes')
- ), movements AS (SELECT * FROM routes UNION ALL SELECT * FROM imile UNION ALL SELECT * FROM imile_routes), grouped AS (
+ )${observations}, movements AS (SELECT * FROM routes UNION ALL SELECT * FROM imile UNION ALL SELECT * FROM imile_routes), grouped AS (
   SELECT source,unit,date,driver_name,sum(total)::bigint AS total,sum(delivered)::bigint AS delivered,
    sum(pending)::bigint AS pending,sum(problems)::bigint AS problems,delivery_basis
   FROM movements GROUP BY source,unit,date,driver_name,delivery_basis
- ) SELECT jsonb_build_object('start',${first},'end',${last},'basis','same_day_route','checkedAt',now(),'rows',
-  COALESCE((SELECT jsonb_agg(to_jsonb(g) ORDER BY g.unit,g.source,g.date,g.driver_name) FROM grouped g),'[]'::jsonb)) AS value`;
+ )`;
+ if(input.driver!==undefined){
+  const d=input.driver;if(span!==0||!d||Object.keys(d).some(k=>!['unit','source','names'].includes(k))||!['maua','maua2','rbp'].includes(d.unit)||!['J&T','iMile','Anjun'].includes(d.source)||!Array.isArray(d.names)||!d.names.length||d.names.length>50||d.names.some((n:any)=>typeof n!=='string'||!n.trim()||n.length>180))throw Error('Motorista inválido.');
+  const unit=param(d.unit)+'::text',carrier=param(d.source)+'::text',names=param(JSON.stringify(d.names))+'::text::jsonb';
+  return `${ctes}, parcel_rows AS (
+   SELECT r.source,r.unit,r.order_key,r.ofd_at,CASE WHEN r.delivered_same_day THEN COALESCE(a.delivered_at,CASE WHEN r.delivered_at>=r.ofd_at AND r.delivered_at<((r.date+1)::timestamp AT TIME ZONE 'America/Sao_Paulo') THEN r.delivered_at END,CASE WHEN c.last_delivered_at>=r.ofd_at AND c.last_delivered_at<((r.date+1)::timestamp AT TIME ZONE 'America/Sao_Paulo') THEN c.last_delivered_at END) END delivered_at,r.delivered_same_day done,r.occurrence_type FROM route_results r
+   LEFT JOIN anjun_signatures a ON r.source='Anjun' AND a.unit=r.unit AND a.order_key=r.order_key AND a.date=r.date
+   LEFT JOIN ${orders} c ON c.source=CASE r.source WHEN 'J&T' THEN 'jt' ELSE 'anjun' END AND c.unit=r.unit AND c.order_key=r.order_key
+   WHERE r.unit=${unit} AND r.source=${carrier} AND ${names} ? r.driver_name
+   UNION ALL SELECT 'iMile',r.unit,r.order_key,r.ofd_at,(SELECT max(e.event_at) FROM ${imileEvents} e WHERE e.unit=r.unit AND e.order_key=r.order_key AND e.event_type='delivered' AND e.event_at>=r.ofd_at AND e.event_at<((r.date+1)::timestamp AT TIME ZONE 'America/Sao_Paulo')),r.done,NULL::text FROM imile_route_results r WHERE ${carrier}='iMile' AND r.unit=${unit} AND ${names} ? r.driver_name
+  ), page AS (SELECT *,order_key tracking_number,CASE WHEN done THEN 'Entregue no dia da rota' ELSE 'Sem entrega no dia da rota' END operational_status FROM parcel_rows ORDER BY order_key LIMIT 1000)
+  SELECT jsonb_build_object('start',${first},'end',${last},'basis','same_day_route','total',(SELECT count(*) FROM parcel_rows),'rows',COALESCE((SELECT jsonb_agg(to_jsonb(p) ORDER BY order_key) FROM page p),'[]'::jsonb)) value`;
+ }
+ return `${ctes} SELECT jsonb_build_object('start',${first},'end',${last},'basis','same_day_route','checkedAt',now(),'rows',
+  COALESCE((SELECT jsonb_agg(to_jsonb(g)${input.observations===true?"||jsonb_build_object('observed_at',(SELECT max(o.observed_at) FROM observations o WHERE o.unit=g.unit AND o.source=g.source AND o.date=g.date))":''} ORDER BY g.unit,g.source,g.date,g.driver_name) FROM grouped g),'[]'::jsonb)) AS value`;
 }
